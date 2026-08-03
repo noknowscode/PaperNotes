@@ -41,6 +41,7 @@ public sealed partial class NotePage : Page
         }
 
         TitleBox.FontSize = 22;
+        TitleBox.FontWeight = Microsoft.UI.Text.FontWeights.Medium;
         SheetControls.Visibility = Visibility.Visible;
         IndexRail.Visibility = Visibility.Visible;
         RailColumn.Width = new GridLength(210);

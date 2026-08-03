@@ -14,7 +14,8 @@ namespace PaperNotes.Controls;
 /// </summary>
 public sealed partial class LineRow : Grid
 {
-    private static double _charWidth; // Martian Mono advance at body size, measured once
+    private static double _charWidth;    // Martian Mono advance at body size, measured once
+    private static double _naturalLine;  // natural line box of the body face, measured once
 
     private readonly TextBlock _number;
     private readonly TextBlock _display;
@@ -46,6 +47,7 @@ public sealed partial class LineRow : Grid
         ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent); // hit-testable rows
+        MinHeight = lineBoxHeight; // an empty row is still one ruled box
 
         _number = new TextBlock
         {
@@ -74,6 +76,13 @@ public sealed partial class LineRow : Grid
         };
         SetColumn(_display, 1);
 
+        // The caret is drawn from the natural line metrics at the top of each
+        // line cell and ignores BlockLineHeight's low glyph placement — so the
+        // edit box keeps natural glyph positioning (caret and text agree) and
+        // the whole box is shifted down so its first natural line sits on the
+        // rule, exactly where the display TextBlock puts it. The negative
+        // bottom margin keeps the row's slot at N line boxes.
+        var drop = lineBoxHeight - NaturalLineHeight();
         _box = new TextBox
         {
             Style = (Style)Application.Current.Resources["PaperTextBoxStyle"],
@@ -83,7 +92,8 @@ public sealed partial class LineRow : Grid
             AcceptsReturn = false,
             IsSpellCheckEnabled = false,
             Visibility = Visibility.Collapsed,
-            MinHeight = lineBoxHeight,
+            MinHeight = 0,
+            Margin = new Thickness(0, drop, 0, -drop),
         };
         SetColumn(_box, 1);
 
@@ -94,11 +104,8 @@ public sealed partial class LineRow : Grid
                 _text = _box.Text;
                 TextEdited?.Invoke(this);
             }
-
-            ApplyLineHeightToTextView();
         };
         _box.KeyDown += OnKeyDown;
-        _box.Loaded += (_, _) => ApplyLineHeightToTextView();
         _box.LostFocus += (_, _) => ExitEdit();
 
         PointerPressed += OnRowPressed;
@@ -170,21 +177,12 @@ public sealed partial class LineRow : Grid
         }
 
         _editing = true;
+        // The edit box runs on natural font metrics (the caret is drawn from
+        // them and cannot be restyled), so a wrapped row compresses while
+        // edited. Holding the row's footprint keeps the rows below still.
+        MinHeight = Math.Max(_lineBox, ActualHeight);
         _display.Visibility = Visibility.Collapsed;
         _box.Visibility = Visibility.Visible;
-        // The box's internal text view is created lazily on the first layout
-        // pass after it becomes visible — and starts unmeasured (0×0) with the
-        // default line height. Stamp from LayoutUpdated, which fires once the
-        // subtree actually exists, then detach.
-        _box.LayoutUpdated += StampAfterLayout;
-    }
-
-    private void StampAfterLayout(object? sender, object e)
-    {
-        if (ApplyLineHeightToTextView())
-        {
-            _box.LayoutUpdated -= StampAfterLayout;
-        }
     }
 
     private void ExitEdit()
@@ -195,7 +193,7 @@ public sealed partial class LineRow : Grid
         }
 
         _editing = false;
-        _box.LayoutUpdated -= StampAfterLayout;
+        MinHeight = _lineBox;
         RenderDisplay();
         _display.Visibility = Visibility.Visible;
         _box.Visibility = Visibility.Collapsed;
@@ -216,19 +214,32 @@ public sealed partial class LineRow : Grid
     /// <summary>Mono font: caret position from tap point is x / advance width.</summary>
     private int CaretFromOffset(double x)
     {
-        if (_charWidth <= 0)
+        EnsureFontMetrics();
+        return (int)Math.Clamp(Math.Round(x / _charWidth), 0, _text.Length);
+    }
+
+    private double NaturalLineHeight()
+    {
+        EnsureFontMetrics();
+        return _naturalLine;
+    }
+
+    private void EnsureFontMetrics()
+    {
+        if (_charWidth > 0)
         {
-            var probe = new TextBlock
-            {
-                FontFamily = _display.FontFamily,
-                FontSize = _bodySize,
-                Text = "0000000000",
-            };
-            probe.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
-            _charWidth = probe.DesiredSize.Width / 10;
+            return;
         }
 
-        return (int)Math.Clamp(Math.Round(x / _charWidth), 0, _text.Length);
+        var probe = new TextBlock
+        {
+            FontFamily = (FontFamily)Application.Current.Resources["MonoFont"],
+            FontSize = _bodySize,
+            Text = "0000000000",
+        };
+        probe.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+        _charWidth = probe.DesiredSize.Width / 10;
+        _naturalLine = probe.DesiredSize.Height;
     }
 
     /// <summary>fig. 00 weighting: keywords heavy, punctuation graphite, prose regular ink.</summary>
@@ -303,69 +314,4 @@ public sealed partial class LineRow : Grid
         }
     }
 
-    /// <summary>
-    /// WinUI TextBox exposes no LineHeight, but on the Skia text stack the
-    /// content is rendered by TextBlock-like views. Stamping LineHeight on
-    /// every TextBlock in the subtree puts wrapped text on the ruled grid.
-    /// </summary>
-    /// <summary>
-    /// Stamps the ruled line height on Uno's internal text view. The view
-    /// lives inside the template's ScrollViewer (ContentElement) and is
-    /// created lazily — the walk is scoped there so "found" really means the
-    /// content view exists (the placeholder TextBlock outside it would give a
-    /// false positive). Returns true once a content TextBlock was stamped.
-    /// </summary>
-    private bool ApplyLineHeightToTextView()
-    {
-        static T? FirstDescendant<T>(DependencyObject node) where T : class
-        {
-            var count = VisualTreeHelper.GetChildrenCount(node);
-            for (var i = 0; i < count; i++)
-            {
-                var child = VisualTreeHelper.GetChild(node, i);
-                if (child is T match)
-                {
-                    return match;
-                }
-
-                if (FirstDescendant<T>(child) is { } nested)
-                {
-                    return nested;
-                }
-            }
-
-            return null;
-        }
-
-        if (FirstDescendant<ScrollViewer>(_box) is not { } contentElement)
-        {
-            return false;
-        }
-
-        var found = false;
-        void StampAll(DependencyObject node)
-        {
-            var count = VisualTreeHelper.GetChildrenCount(node);
-            for (var i = 0; i < count; i++)
-            {
-                var child = VisualTreeHelper.GetChild(node, i);
-                if (child is TextBlock tb)
-                {
-                    if (tb.LineHeight != _lineBox)
-                    {
-                        tb.LineHeight = _lineBox;
-                        tb.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
-                        tb.InvalidateMeasure();
-                    }
-
-                    found = true;
-                }
-
-                StampAll(child);
-            }
-        }
-
-        StampAll(contentElement);
-        return found;
-    }
 }

@@ -66,8 +66,6 @@
                        FontWeight="{TemplateBinding FontWeight}"
                        TextWrapping="{TemplateBinding TextWrapping}"
                        Padding="{TemplateBinding Padding}"
-                       LineHeight="{StaticResource LineBoxHeight}"
-                       LineStackingStrategy="BlockLineHeight"
                        IsHitTestVisible="False" />
             <ScrollViewer x:Name="ContentElement"
                           HorizontalScrollMode="Disabled"
