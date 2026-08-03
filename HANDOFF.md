@@ -1,5 +1,8 @@
-# HANDOFF — PaperNotes end-to-end build
-Updated: 2026-08-03
+# HANDOFF — PaperNotes end-to-end build + multi-note stack
+Updated: 2026-08-03 (second pass)
+
+## Second-pass additions (same day)
+User-driven mid-session: 980×620 fixed page window (fig. 00 reference size) on a 34px ruled grid; multi-note stack (notes.json, legacy note.json migration) with swap/new/discard + slide-and-settle motion (200ms out / 350ms in, house curve); single header (killed the duplicate Paper2 strip) with quiet text controls ‹ n/m › NEW DISCARD + Ctrl+PageUp/PageDown/N/Delete; index rail with click-to-jump and live title refresh. Fixed the click-to-edit vertical jump: Uno's TextBox content view is created lazily and unmeasured — LineHeight is stamped from LayoutUpdated (scoped to the ContentElement ScrollViewer; the placeholder outside it gets LineHeight in the template). Runtime-verified: rail jump, NEW, DISCARD, swap-back persistence, edit-mode alignment. Tests 23/23. Everything below this section is the original first-pass record.
 
 ## Where we are
 Implemented the full "Paper" spec (briefs live in `OneDrive - Uno Platform\Desktop\unOS\AI-builds\Napkin\`) from scratch: single-project Uno app (desktop/iOS/Android, Uno.Sdk 6.6.42, net10.0), paper theme + Martian Mono/Newsreader fonts with Skia weight manifests, JSON NoteStore with debounced autosave and corrupt→.bak recovery, PaperEditor (numbered LineRows, Enter-split/Backspace-merge, wrap on ruled grid), Skia rules layer + Perlin grain, fig.00 keyword-weight styling (display/edit swap per row), quiet entrance motion, fixed 340×460 widget window. Mid-session the user supplied the fig.00 reference render; polish pass matched it (heavy keywords, graphite punctuation, baseline-aligned 9px gutter numbers, 28px line box everywhere).
