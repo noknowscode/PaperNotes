@@ -35,4 +35,29 @@ public sealed class KeywordStylerTests
     {
         Assert.Empty(Tokenize(""));
     }
+
+    [Fact]
+    public void Tokenize_Comment_RunsToEndOfLine()
+    {
+        var tokens = Tokenize("ReadingStore // local first; the pool has no wifi");
+
+        Assert.Equal(TokenKind.Comment, tokens[^1].Kind);
+        Assert.Equal("// local first; the pool has no wifi", tokens[^1].Text);
+        Assert.Equal(TokenKind.Plain, tokens[0].Kind);
+    }
+
+    [Fact]
+    public void Tokenize_SingleSlash_IsNotAComment()
+    {
+        var tokens = Tokenize("miles/hour");
+
+        Assert.All(tokens, t => Assert.NotEqual(TokenKind.Comment, t.Kind));
+    }
+
+    [Fact]
+    public void Tokenize_CommentLine_RoundTripsText()
+    {
+        const string line = "  Shell // TabBar navigation, three regions";
+        Assert.Equal(line, string.Concat(Tokenize(line).Select(t => t.Text)));
+    }
 }

@@ -271,6 +271,13 @@ public sealed partial class LineRow : Grid
                     Text = token.Text,
                     Foreground = _graphite,
                 },
+                KeywordStyler.TokenKind.Comment => new Run
+                {
+                    Text = token.Text,
+                    FontFamily = (FontFamily)Application.Current.Resources["SerifFont"],
+                    FontStyle = Windows.UI.Text.FontStyle.Italic,
+                    Foreground = (Brush)Application.Current.Resources["RedBrush"],
+                },
                 _ => new Run { Text = token.Text },
             });
         }

@@ -7,7 +7,7 @@ namespace PaperNotes.Controls;
 /// </summary>
 public static class KeywordStyler
 {
-    public enum TokenKind { Plain, Keyword, Punctuation }
+    public enum TokenKind { Plain, Keyword, Punctuation, Comment }
 
     public readonly record struct Token(string Text, TokenKind Kind);
 
@@ -30,6 +30,14 @@ public static class KeywordStyler
         var i = 0;
         while (i < line.Length)
         {
+            // fig. 00 annotations: everything from // onward is the sheet's
+            // "human hand" — rendered in the red serif italic.
+            if (line[i] == '/' && i + 1 < line.Length && line[i + 1] == '/')
+            {
+                tokens.Add(new Token(line[i..], TokenKind.Comment));
+                break;
+            }
+
             var c = line[i];
             if (char.IsLetter(c) || c == '_')
             {
