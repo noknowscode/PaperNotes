@@ -18,6 +18,8 @@ public sealed partial class PaperEditor : Grid
     private readonly List<LineRow> _rows = [];
     private readonly double _lineBox;
     private bool _suppressChange;
+    private int _lastRow = -1; // last edit position: tap-anywhere resumes here
+    private int _lastCaret;
 
     public event EventHandler? LinesChanged;
 
@@ -56,6 +58,7 @@ public sealed partial class PaperEditor : Grid
 
     public void SetLines(IReadOnlyList<string> lines)
     {
+        _lastRow = -1; // a fresh sheet has no "last place"
         _suppressChange = true;
         _panel.Children.Clear();
         _rows.Clear();
@@ -80,6 +83,16 @@ public sealed partial class PaperEditor : Grid
     {
         var row = new LineRow(_lineBox) { Text = text };
         row.TextEdited += OnRowEdited;
+        row.FocusLeft += (r, caret) =>
+        {
+            // A row blurred by its own removal (merge/discard) keeps the
+            // previous memory rather than poisoning it with -1.
+            if (_rows.IndexOf(r) is var i and >= 0)
+            {
+                _lastRow = i;
+                _lastCaret = caret;
+            }
+        };
         row.SplitRequested += OnSplit;
         row.MergeWithPreviousRequested += OnMergePrevious;
         row.MergeWithNextRequested += OnMergeNext;
@@ -190,12 +203,21 @@ public sealed partial class PaperEditor : Grid
 
     private void OnBackgroundPressed(object sender, PointerRoutedEventArgs e)
     {
-        var last = _rows[^1];
         var position = e.GetCurrentPoint(_panel).Position;
         var panelBottom = _panel.ActualHeight - _panel.Padding.Bottom;
         if (position.Y > panelBottom || e.OriginalSource == _scroller)
         {
-            last.FocusAtEnd();
+            // Tap on empty paper: resume where the writing left off; on an
+            // untouched sheet, the next free rule (last line, caret at end).
+            if (_lastRow >= 0)
+            {
+                _rows[Math.Min(_lastRow, _rows.Count - 1)].FocusAt(_lastCaret);
+            }
+            else
+            {
+                _rows[^1].FocusAtEnd();
+            }
+
             e.Handled = true;
         }
     }

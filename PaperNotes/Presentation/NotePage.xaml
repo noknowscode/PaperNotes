@@ -40,6 +40,10 @@
                       Spacing="14"
                       Margin="0,0,24,0"
                       Visibility="Collapsed">
+            <TextBlock x:Name="IndexButton" Text="INDEX"
+                       Style="{StaticResource SheetControlTextStyle}"
+                       Visibility="Collapsed"
+                       AutomationProperties.Name="Show index" />
             <TextBlock x:Name="PrevButton" Text="‹"
                        Style="{StaticResource SheetControlTextStyle}"
                        AutomationProperties.Name="Previous sheet" />
@@ -126,6 +130,28 @@
             <controls:PaperEditor x:Name="Editor" />
           </Border>
         </Grid>
+
+        <!-- Mobile index: the index is itself a sheet, swapped over the editor -->
+        <Border x:Name="MobileIndex"
+                Grid.Column="1"
+                Background="{StaticResource PaperBrush}"
+                BorderBrush="{StaticResource InkBrush}"
+                BorderThickness="1"
+                Margin="22,14,22,22"
+                Visibility="Collapsed">
+          <ScrollViewer>
+            <StackPanel Padding="20">
+              <TextBlock Text="INDEX"
+                         FontFamily="{StaticResource MonoFont}"
+                         FontSize="10"
+                         FontWeight="Medium"
+                         CharacterSpacing="220"
+                         Foreground="{StaticResource GraphiteBrush}"
+                         Margin="0,0,0,14" />
+              <StackPanel x:Name="MobileIndexList" Spacing="4" />
+            </StackPanel>
+          </ScrollViewer>
+        </Border>
       </Grid>
     </Grid>
 

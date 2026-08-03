@@ -37,7 +37,11 @@ public sealed partial class NotePage : Page
     {
         if (OperatingSystem.IsAndroid() || OperatingSystem.IsIOS())
         {
-            return; // Mobile is the XAML default.
+            // Mobile keeps the XAML defaults (large light title, no rail) and
+            // gets the sheet controls plus the INDEX toggle instead.
+            SheetControls.Visibility = Visibility.Visible;
+            IndexButton.Visibility = Visibility.Visible;
+            return;
         }
 
         TitleBox.FontSize = 22;
@@ -154,6 +158,71 @@ public sealed partial class NotePage : Page
         return panel;
     }
 
+    /// <summary>Mobile: the index swaps over the sheet like another piece of paper.</summary>
+    private void ToggleMobileIndex()
+    {
+        if (MobileIndex.Visibility == Visibility.Visible)
+        {
+            MobileIndex.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        MobileIndexList.Children.Clear();
+        var titles = ViewModel.Titles;
+        for (var i = 0; i < titles.Count; i++)
+        {
+            var index = i;
+            var entry = BuildMobileIndexEntry(index, titles[i]);
+            entry.Tapped += (_, _) =>
+            {
+                MobileIndex.Visibility = Visibility.Collapsed;
+                var delta = index - ViewModel.CurrentIndex;
+                if (delta != 0 && !_swapping)
+                {
+                    var dir = delta > 0 ? -1 : 1;
+                    RunSheetOp(() => ViewModel.JumpTo(index), exitDx: 24 * dir, enterDx: -24 * dir);
+                }
+            };
+            MobileIndexList.Children.Add(entry);
+        }
+
+        MobileIndex.Visibility = Visibility.Visible;
+        Controls.QuietMotion.PlayEntrance(MobileIndex, riseFrom: 8, TimeSpan.FromMilliseconds(350));
+    }
+
+    private FrameworkElement BuildMobileIndexEntry(int index, string title)
+    {
+        var isCurrent = index == ViewModel.CurrentIndex;
+        var panel = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 14,
+            Padding = new Thickness(4, 11, 4, 11), // ≥40px touch target
+            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+        };
+        panel.Children.Add(new TextBlock
+        {
+            Text = (index + 1).ToString("00"),
+            FontFamily = (FontFamily)Application.Current.Resources["MonoFont"],
+            FontSize = 11,
+            CharacterSpacing = 100,
+            Foreground = (Brush)Application.Current.Resources["GraphiteBrush"],
+            VerticalAlignment = VerticalAlignment.Center,
+        });
+        panel.Children.Add(new TextBlock
+        {
+            Text = string.IsNullOrWhiteSpace(title) ? "untitled" : title,
+            FontFamily = (FontFamily)Application.Current.Resources["MonoFont"],
+            FontSize = 14,
+            FontWeight = isCurrent ? Microsoft.UI.Text.FontWeights.Medium : Microsoft.UI.Text.FontWeights.Normal,
+            Foreground = (Brush)Application.Current.Resources[isCurrent ? "InkBrush" : "GraphiteBrush"],
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            VerticalAlignment = VerticalAlignment.Center,
+        });
+        AutomationProperties.SetName(panel, $"Open sheet {index + 1}: {(string.IsNullOrWhiteSpace(title) ? "untitled" : title)}");
+        return panel;
+    }
+
     /// <summary>Live-updates the current sheet's rail title while the user types it.</summary>
     private void RefreshCurrentRailEntry()
     {
@@ -169,6 +238,7 @@ public sealed partial class NotePage : Page
 
     private void WireSheetControls()
     {
+        WireControl(IndexButton, ToggleMobileIndex);
         WireControl(PrevButton, () => RunSheetOp(() => ViewModel.SwapNote(forward: false), exitDx: 24, enterDx: -24));
         WireControl(NextButton, () => RunSheetOp(() => ViewModel.SwapNote(forward: true), exitDx: -24, enterDx: 24));
         WireControl(NewButton, () => RunSheetOp(ViewModel.NewNote, exitDx: -24, enterDx: 24));
