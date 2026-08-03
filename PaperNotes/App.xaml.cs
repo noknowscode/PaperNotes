@@ -24,8 +24,8 @@ public partial class App : Application
         var isWidget = !OperatingSystem.IsAndroid() && !OperatingSystem.IsIOS();
         if (isWidget)
         {
-            // Widget form factor: fixed small window on the shared ruled grid.
-            Resources["LineBoxHeight"] = (double)Resources["WidgetLineBoxHeight"];
+            // Desktop page form factor: the fig. 00 sheet's airier ruled grid.
+            Resources["LineBoxHeight"] = (double)Resources["PageLineBoxHeight"];
         }
 
         // One page, one service, one view model; no frame, no DI container.
@@ -45,7 +45,7 @@ public partial class App : Application
         MainWindow.Activate();
     }
 
-    /// <summary>Fixed 340×460 logical px, not resizable: a desk object, not a document window.</summary>
+    /// <summary>Fixed 980×620 logical px (the fig. 00 page), not resizable: a desk object, not a document window.</summary>
     private static void ConfigureWidgetWindow(Window window)
     {
         var appWindow = window.AppWindow;
@@ -57,8 +57,8 @@ public partial class App : Application
         var scale = window.Content?.XamlRoot?.RasterizationScale ?? 1.0;
         appWindow.Resize(new Windows.Graphics.SizeInt32
         {
-            Width = (int)(340 * scale),
-            Height = (int)(460 * scale),
+            Width = (int)(980 * scale),
+            Height = (int)(620 * scale),
         });
 
         if (appWindow.Presenter is OverlappedPresenter presenter)

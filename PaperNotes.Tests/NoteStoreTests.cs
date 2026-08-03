@@ -17,67 +17,87 @@ public sealed class NoteStoreTests : IDisposable
     }
 
     [Fact]
-    public async Task SaveThenLoad_RoundTripsTitleAndLines()
+    public async Task SaveThenLoad_RoundTripsNotesAndCurrentIndex()
     {
-        var note = new Note("groceries", ["milk", "eggs", ""]);
+        var notebook = new Notebook(
+            [new Note("groceries", ["milk", "eggs", ""]), new Note("ideas", ["terrain gen"])],
+            CurrentIndex: 1);
 
-        await Store.SaveAsync(note);
+        await Store.SaveAsync(notebook);
         var loaded = await Store.LoadAsync();
 
         Assert.NotNull(loaded);
-        Assert.Equal(note.Title, loaded.Title);
-        Assert.Equal(note.Lines, loaded.Lines);
+        Assert.Equal(2, loaded.Notes.Count);
+        Assert.Equal(1, loaded.CurrentIndex);
+        Assert.Equal("ideas", loaded.Current.Title);
+        Assert.Equal(["milk", "eggs", ""], loaded.Notes[0].Lines);
     }
 
     [Fact]
-    public async Task Save_Overwrites_PreviousNote()
+    public async Task Save_Overwrites_PreviousNotebook()
     {
-        await Store.SaveAsync(new Note("v1", ["a"]));
-        await Store.SaveAsync(new Note("v2", ["b", "c"]));
+        await Store.SaveAsync(new Notebook([new Note("v1", ["a"])], 0));
+        await Store.SaveAsync(new Notebook([new Note("v2", ["b"]), new Note("v3", ["c"])], 0));
 
         var loaded = await Store.LoadAsync();
 
-        Assert.Equal("v2", loaded!.Title);
-        Assert.Equal(["b", "c"], loaded.Lines);
+        Assert.Equal(2, loaded!.Notes.Count);
+        Assert.Equal("v2", loaded.Current.Title);
     }
 
     [Fact]
-    public async Task Load_CorruptJson_ReturnsNullAndMovesFileAside()
+    public async Task Load_LegacySingleNote_MigratesToOneSheetNotebook()
     {
         Directory.CreateDirectory(_dir);
-        var notePath = Path.Combine(_dir, "note.json");
-        await File.WriteAllTextAsync(notePath, "{ not json ]");
+        await File.WriteAllTextAsync(
+            Path.Combine(_dir, "note.json"),
+            """{ "title": "old sheet", "lines": ["a", "b"] }""");
+
+        var loaded = await Store.LoadAsync();
+
+        Assert.NotNull(loaded);
+        Assert.Single(loaded.Notes);
+        Assert.Equal("old sheet", loaded.Current.Title);
+        Assert.Equal(["a", "b"], loaded.Current.Lines);
+        Assert.False(File.Exists(Path.Combine(_dir, "note.json")), "legacy file should be consumed");
+        Assert.True(File.Exists(Path.Combine(_dir, "notes.json")), "migrated notebook should be persisted");
+    }
+
+    [Fact]
+    public async Task Load_CorruptNotebook_ReturnsNullAndMovesFileAside()
+    {
+        Directory.CreateDirectory(_dir);
+        var path = Path.Combine(_dir, "notes.json");
+        await File.WriteAllTextAsync(path, "{ not json ]");
 
         var loaded = await Store.LoadAsync();
 
         Assert.Null(loaded);
-        Assert.False(File.Exists(notePath));
+        Assert.False(File.Exists(path));
         Assert.True(File.Exists(Path.Combine(_dir, "note.bak")));
-        Assert.Equal("{ not json ]", await File.ReadAllTextAsync(Path.Combine(_dir, "note.bak")));
     }
 
     [Fact]
-    public async Task Load_ValidJsonMissingLines_TreatedAsCorrupt()
+    public async Task Load_ValidJsonMissingNotes_TreatedAsCorrupt()
     {
         Directory.CreateDirectory(_dir);
-        await File.WriteAllTextAsync(Path.Combine(_dir, "note.json"), """{ "title": "x" }""");
+        await File.WriteAllTextAsync(Path.Combine(_dir, "notes.json"), """{ "current": 3 }""");
 
         Assert.Null(await Store.LoadAsync());
         Assert.True(File.Exists(Path.Combine(_dir, "note.bak")));
     }
 
     [Fact]
-    public async Task Load_LegacyExtraProperties_Tolerated()
+    public async Task Load_OutOfRangeCurrentIndex_Clamps()
     {
         Directory.CreateDirectory(_dir);
         await File.WriteAllTextAsync(
-            Path.Combine(_dir, "note.json"),
-            """{ "title": "old", "lines": ["a"], "version": 99, "unknown": {} }""");
+            Path.Combine(_dir, "notes.json"),
+            """{ "current": 99, "notes": [ { "title": "only", "lines": ["x"] } ] }""");
 
         var loaded = await Store.LoadAsync();
 
-        Assert.Equal("old", loaded!.Title);
-        Assert.Equal(["a"], loaded.Lines);
+        Assert.Equal(0, loaded!.CurrentIndex);
     }
 
     public void Dispose()

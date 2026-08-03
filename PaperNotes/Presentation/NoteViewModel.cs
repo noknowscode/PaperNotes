@@ -6,17 +6,18 @@ using PaperNotes.Services;
 namespace PaperNotes.Presentation;
 
 /// <summary>
-/// Title + lines + save status. Any edit signals the 400ms debouncer; the
-/// debounced save reports back through the status words. Status changes are
-/// marshalled to the UI thread (the debouncer fires on the thread pool).
+/// The stack of sheets: current note + pager + save status. Any edit signals
+/// the 400ms debouncer; swap/new/discard persist promptly. Save callbacks run
+/// on the thread pool, so the notebook snapshot is taken on the UI thread at
+/// signal time and status changes are marshalled back.
 /// </summary>
 public sealed class NoteViewModel(INoteStore store, DispatcherQueue dispatcher)
     : INotifyPropertyChanged, IDisposable
 {
     private readonly Debouncer _debouncer = new(TimeSpan.FromMilliseconds(400));
 
-    private string _title = string.Empty;
-    private IReadOnlyList<string> _lines = [string.Empty];
+    private List<Note> _notes = [Note.Empty];
+    private int _currentIndex;
     private string _saveStatus = "new sheet";
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -29,54 +30,107 @@ public sealed class NoteViewModel(INoteStore store, DispatcherQueue dispatcher)
             if (_saveStatus != value)
             {
                 _saveStatus = value;
-                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(SaveStatus)));
+                Raise(nameof(SaveStatus));
             }
         }
     }
 
-    public string Title => _title;
+    public Note CurrentNote => _notes[_currentIndex];
 
-    public IReadOnlyList<string> Lines => _lines;
+    public string PagerText => $"{_currentIndex + 1}/{_notes.Count}";
 
-    /// <summary>Loads the persisted note, or null on first run. Sets the entry status.</summary>
+    public int CurrentIndex => _currentIndex;
+
+    public IReadOnlyList<string> Titles => [.. _notes.Select(n => n.Title)];
+
+    /// <summary>Jumps straight to a sheet from the index rail.</summary>
+    public Note JumpTo(int index)
+    {
+        _currentIndex = Math.Clamp(index, 0, _notes.Count - 1);
+        Raise(nameof(PagerText));
+        ScheduleSave(SaveStatus);
+        return CurrentNote;
+    }
+
+    /// <summary>Loads the persisted notebook, or starts fresh. Sets the entry status.</summary>
     public async Task<Note?> LoadAsync()
     {
-        var note = await store.LoadAsync();
-        if (note is not null)
+        var notebook = await store.LoadAsync();
+        if (notebook is not null)
         {
-            _title = note.Title;
-            _lines = note.Lines;
+            _notes = [.. notebook.Notes];
+            _currentIndex = notebook.CurrentIndex;
             SaveStatus = "restored";
-        }
-        else
-        {
-            SaveStatus = "new sheet";
+            Raise(nameof(PagerText));
+            return CurrentNote;
         }
 
-        return note;
+        SaveStatus = "new sheet";
+        return null;
     }
 
     /// <summary>Commits the editor's current content and schedules the debounced save.</summary>
     public void NoteEdited(string title, IReadOnlyList<string> lines)
     {
-        // TextChanged is raised asynchronously, so a restore echoes back here
-        // after load; identical content is not an edit.
-        if (title == _title && lines.SequenceEqual(_lines))
+        var edited = new Note(title, lines);
+        if (edited == CurrentNote || (edited.Title == CurrentNote.Title && lines.SequenceEqual(CurrentNote.Lines)))
         {
-            return;
+            return; // TextChanged echo after a restore/swap; identical content is not an edit.
         }
 
-        _title = title;
-        _lines = lines;
+        _notes[_currentIndex] = edited;
         SaveStatus = "editing…";
+        ScheduleSave("saved");
+    }
 
+    /// <summary>Moves to the next/previous sheet, wrapping at the ends.</summary>
+    public Note SwapNote(bool forward)
+    {
+        _currentIndex = (_currentIndex + (forward ? 1 : -1) + _notes.Count) % _notes.Count;
+        Raise(nameof(PagerText));
+        ScheduleSave(SaveStatus); // persist the new position without changing the words
+        return CurrentNote;
+    }
+
+    /// <summary>Slides a fresh sheet in after the current one.</summary>
+    public Note NewNote()
+    {
+        _notes.Insert(_currentIndex + 1, Note.Empty);
+        _currentIndex++;
+        SaveStatus = "new sheet";
+        Raise(nameof(PagerText));
+        ScheduleSave("new sheet");
+        return CurrentNote;
+    }
+
+    /// <summary>Throws the current sheet away. The last sheet is replaced by a blank one.</summary>
+    public Note DiscardNote()
+    {
+        _notes.RemoveAt(_currentIndex);
+        if (_notes.Count == 0)
+        {
+            _notes.Add(Note.Empty);
+        }
+
+        _currentIndex = Math.Min(_currentIndex, _notes.Count - 1);
+        SaveStatus = "discarded";
+        Raise(nameof(PagerText));
+        ScheduleSave("discarded");
+        return CurrentNote;
+    }
+
+    private void ScheduleSave(string statusAfter)
+    {
+        var snapshot = new Notebook([.. _notes], _currentIndex);
         _debouncer.OnError = _ => OnUi(() => SaveStatus = "couldn't save");
         _debouncer.Signal(async ct =>
         {
-            await store.SaveAsync(new Note(_title, _lines), ct);
-            OnUi(() => SaveStatus = "saved");
+            await store.SaveAsync(snapshot, ct);
+            OnUi(() => SaveStatus = statusAfter);
         });
     }
+
+    private void Raise(string name) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 
     private void OnUi(Action action)
     {

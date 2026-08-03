@@ -10,7 +10,7 @@ namespace PaperNotes.Controls;
 /// </summary>
 public sealed partial class PaperEditor : Grid
 {
-    private const double InnerPadding = 16;
+    private const double InnerPadding = 20;
 
     private readonly RulesLayer _rules;
     private readonly ScrollViewer _scroller;

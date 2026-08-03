@@ -25,9 +25,20 @@
   <!-- The ruled grid unit: one line box. 28 locked from the measurement
        spike (natural 14px Martian Mono line box is 17px, so 28 clears it). -->
   <x:Double x:Key="LineBoxHeight">28</x:Double>
-  <x:Double x:Key="WidgetLineBoxHeight">28</x:Double>
+  <x:Double x:Key="PageLineBoxHeight">34</x:Double>
   <x:Double x:Key="BodyFontSize">14</x:Double>
-  <x:Double x:Key="GutterWidth">34</x:Double>
+  <x:Double x:Key="GutterWidth">44</x:Double>
+
+  <!-- Quiet text controls in the titlebar strip: graphite, ink on hover -->
+  <Style x:Key="SheetControlTextStyle" TargetType="TextBlock">
+    <Setter Property="FontFamily" Value="{StaticResource MonoFont}" />
+    <Setter Property="FontSize" Value="10" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="CharacterSpacing" Value="160" />
+    <Setter Property="Foreground" Value="{StaticResource GraphiteBrush}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="IsTextSelectionEnabled" Value="False" />
+  </Style>
 
   <!-- TextBox stripped to its content presenter: no chrome, no focus visuals.
        ContentElement + PlaceholderTextContentPresenter are the template parts
@@ -55,6 +66,8 @@
                        FontWeight="{TemplateBinding FontWeight}"
                        TextWrapping="{TemplateBinding TextWrapping}"
                        Padding="{TemplateBinding Padding}"
+                       LineHeight="{StaticResource LineBoxHeight}"
+                       LineStackingStrategy="BlockLineHeight"
                        IsHitTestVisible="False" />
             <ScrollViewer x:Name="ContentElement"
                           HorizontalScrollMode="Disabled"

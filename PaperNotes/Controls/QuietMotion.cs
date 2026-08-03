@@ -34,36 +34,75 @@ public static class QuietMotion
 
     /// <summary>Rise-and-fade entrance: translate up from <paramref name="riseFrom"/> px while fading in.</summary>
     public static void PlayEntrance(UIElement element, double riseFrom, TimeSpan duration)
+        => PlayEnterFrom(element, 0, riseFrom, duration);
+
+    /// <summary>
+    /// Sheet swap: the current sheet slides out and fades, the content swaps
+    /// while invisible, and the next sheet settles in from the opposite side.
+    /// Reduced motion swaps instantly.
+    /// </summary>
+    public static void PlaySheetSwap(
+        UIElement element,
+        double exitDx, double exitDy,
+        double enterDx, double enterDy,
+        Action swapContent)
+    {
+        if (!AnimationsEnabled)
+        {
+            swapContent();
+            return;
+        }
+
+        var transform = new TranslateTransform();
+        element.RenderTransform = transform;
+
+        var exit = BuildStoryboard(element, transform,
+            toX: exitDx, toY: exitDy, toOpacity: 0, TimeSpan.FromMilliseconds(200));
+        exit.Completed += (_, _) =>
+        {
+            swapContent();
+            PlayEnterFrom(element, enterDx, enterDy, TimeSpan.FromMilliseconds(350));
+        };
+        exit.Begin();
+    }
+
+    private static void PlayEnterFrom(UIElement element, double fromX, double fromY, TimeSpan duration)
     {
         if (!AnimationsEnabled)
         {
             return;
         }
 
-        var transform = new TranslateTransform { Y = riseFrom };
+        var transform = new TranslateTransform { X = fromX, Y = fromY };
         element.RenderTransform = transform;
         element.Opacity = 0;
 
-        var spline = new KeySpline { ControlPoint1 = new(0.22, 0.61), ControlPoint2 = new(0.36, 1.0) };
+        BuildStoryboard(element, transform, toX: 0, toY: 0, toOpacity: 1, duration).Begin();
+    }
 
-        var rise = new DoubleAnimationUsingKeyFrames();
-        rise.KeyFrames.Add(new SplineDoubleKeyFrame { KeyTime = duration, Value = 0, KeySpline = spline });
-        Storyboard.SetTarget(rise, transform);
-        Storyboard.SetTargetProperty(rise, "Y");
-
-        var fade = new DoubleAnimationUsingKeyFrames();
-        fade.KeyFrames.Add(new SplineDoubleKeyFrame
-        {
-            KeyTime = duration,
-            Value = 1,
-            KeySpline = new KeySpline { ControlPoint1 = new(0.22, 0.61), ControlPoint2 = new(0.36, 1.0) },
-        });
-        Storyboard.SetTarget(fade, element);
-        Storyboard.SetTargetProperty(fade, "Opacity");
-
+    private static Storyboard BuildStoryboard(
+        UIElement element, TranslateTransform transform,
+        double toX, double toY, double toOpacity, TimeSpan duration)
+    {
         var storyboard = new Storyboard();
-        storyboard.Children.Add(rise);
-        storyboard.Children.Add(fade);
-        storyboard.Begin();
+
+        void Add(DependencyObject target, string property, double to)
+        {
+            var animation = new DoubleAnimationUsingKeyFrames();
+            animation.KeyFrames.Add(new SplineDoubleKeyFrame
+            {
+                KeyTime = duration,
+                Value = to,
+                KeySpline = new KeySpline { ControlPoint1 = new(0.22, 0.61), ControlPoint2 = new(0.36, 1.0) },
+            });
+            Storyboard.SetTarget(animation, target);
+            Storyboard.SetTargetProperty(animation, property);
+            storyboard.Children.Add(animation);
+        }
+
+        Add(transform, "X", toX);
+        Add(transform, "Y", toY);
+        Add(element, "Opacity", toOpacity);
+        return storyboard;
     }
 }

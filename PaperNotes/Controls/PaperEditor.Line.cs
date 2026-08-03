@@ -27,7 +27,6 @@ public sealed partial class LineRow : Grid
     private string _text = string.Empty;
     private string _placeholder = string.Empty;
     private bool _editing;
-    private bool _lineHeightApplied;
 
     public event Action<LineRow>? TextEdited;
     public event Action<LineRow, int>? SplitRequested;
@@ -58,6 +57,7 @@ public sealed partial class LineRow : Grid
             VerticalAlignment = VerticalAlignment.Top,
             LineHeight = lineBoxHeight,
             LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
+            Padding = new Thickness(8, 0, 0, 0), // numbers sit in from the sheet edge
             IsTextSelectionEnabled = false,
         };
         SetColumn(_number, 0);
@@ -172,6 +172,19 @@ public sealed partial class LineRow : Grid
         _editing = true;
         _display.Visibility = Visibility.Collapsed;
         _box.Visibility = Visibility.Visible;
+        // The box's internal text view is created lazily on the first layout
+        // pass after it becomes visible — and starts unmeasured (0×0) with the
+        // default line height. Stamp from LayoutUpdated, which fires once the
+        // subtree actually exists, then detach.
+        _box.LayoutUpdated += StampAfterLayout;
+    }
+
+    private void StampAfterLayout(object? sender, object e)
+    {
+        if (ApplyLineHeightToTextView())
+        {
+            _box.LayoutUpdated -= StampAfterLayout;
+        }
     }
 
     private void ExitEdit()
@@ -182,6 +195,7 @@ public sealed partial class LineRow : Grid
         }
 
         _editing = false;
+        _box.LayoutUpdated -= StampAfterLayout;
         RenderDisplay();
         _display.Visibility = Visibility.Visible;
         _box.Visibility = Visibility.Collapsed;
@@ -294,15 +308,42 @@ public sealed partial class LineRow : Grid
     /// content is rendered by TextBlock-like views. Stamping LineHeight on
     /// every TextBlock in the subtree puts wrapped text on the ruled grid.
     /// </summary>
-    private void ApplyLineHeightToTextView()
+    /// <summary>
+    /// Stamps the ruled line height on Uno's internal text view. The view
+    /// lives inside the template's ScrollViewer (ContentElement) and is
+    /// created lazily — the walk is scoped there so "found" really means the
+    /// content view exists (the placeholder TextBlock outside it would give a
+    /// false positive). Returns true once a content TextBlock was stamped.
+    /// </summary>
+    private bool ApplyLineHeightToTextView()
     {
-        if (_lineHeightApplied)
+        static T? FirstDescendant<T>(DependencyObject node) where T : class
         {
-            return;
+            var count = VisualTreeHelper.GetChildrenCount(node);
+            for (var i = 0; i < count; i++)
+            {
+                var child = VisualTreeHelper.GetChild(node, i);
+                if (child is T match)
+                {
+                    return match;
+                }
+
+                if (FirstDescendant<T>(child) is { } nested)
+                {
+                    return nested;
+                }
+            }
+
+            return null;
+        }
+
+        if (FirstDescendant<ScrollViewer>(_box) is not { } contentElement)
+        {
+            return false;
         }
 
         var found = false;
-        void Walk(DependencyObject node)
+        void StampAll(DependencyObject node)
         {
             var count = VisualTreeHelper.GetChildrenCount(node);
             for (var i = 0; i < count; i++)
@@ -310,19 +351,21 @@ public sealed partial class LineRow : Grid
                 var child = VisualTreeHelper.GetChild(node, i);
                 if (child is TextBlock tb)
                 {
-                    tb.LineHeight = _lineBox;
-                    tb.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
+                    if (tb.LineHeight != _lineBox)
+                    {
+                        tb.LineHeight = _lineBox;
+                        tb.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
+                        tb.InvalidateMeasure();
+                    }
+
                     found = true;
                 }
 
-                Walk(child);
+                StampAll(child);
             }
         }
 
-        Walk(_box);
-        if (found)
-        {
-            _lineHeightApplied = true;
-        }
+        StampAll(contentElement);
+        return found;
     }
 }

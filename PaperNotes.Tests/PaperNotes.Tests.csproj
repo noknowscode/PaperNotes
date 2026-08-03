@@ -12,6 +12,7 @@
   <ItemGroup>
     <!-- The app head is a multi-targeted Exe; link the pure sources instead of referencing it. -->
     <Compile Include="..\PaperNotes\Models\Note.cs" Link="Linked\Note.cs" />
+    <Compile Include="..\PaperNotes\Models\Notebook.cs" Link="Linked\Notebook.cs" />
     <Compile Include="..\PaperNotes\Services\INoteStore.cs" Link="Linked\INoteStore.cs" />
     <Compile Include="..\PaperNotes\Services\NoteStore.cs" Link="Linked\NoteStore.cs" />
     <Compile Include="..\PaperNotes\Services\Debouncer.cs" Link="Linked\Debouncer.cs" />
