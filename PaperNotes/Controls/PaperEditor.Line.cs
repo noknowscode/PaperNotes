@@ -30,6 +30,7 @@ public sealed partial class LineRow : Grid
     private bool _editing;
 
     public event Action<LineRow>? TextEdited;
+    public event Action<LineRow>? Focused;
     public event Action<LineRow, int>? FocusLeft; // caret index at the moment of blur
     public event Action<LineRow, int>? SplitRequested;
     public event Action<LineRow>? MergeWithPreviousRequested;
@@ -107,6 +108,7 @@ public sealed partial class LineRow : Grid
             }
         };
         _box.KeyDown += OnKeyDown;
+        _box.GotFocus += (_, _) => Focused?.Invoke(this);
         _box.LostFocus += (_, _) =>
         {
             FocusLeft?.Invoke(this, _box.SelectionStart);

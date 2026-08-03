@@ -20,6 +20,7 @@ public sealed partial class PaperEditor : Grid
     private bool _suppressChange;
     private int _lastRow = -1; // last edit position: tap-anywhere resumes here
     private int _lastCaret;
+    private LineRow? _focusedRow;
 
     public event EventHandler? LinesChanged;
 
@@ -46,6 +47,16 @@ public sealed partial class PaperEditor : Grid
             VerticalScrollBarVisibility = ScrollBarVisibility.Hidden,
         };
         _scroller.ViewChanged += (_, _) => _rules.ScrollOffset = _scroller.VerticalOffset;
+
+        // Keyboard show/hide resizes the viewport (AdjustResize on Android);
+        // keep the line being written visible through the change.
+        _scroller.SizeChanged += (_, _) =>
+        {
+            if (_focusedRow is { } row)
+            {
+                DispatcherQueue.TryEnqueue(() => EnsureRowVisible(row));
+            }
+        };
 
         Children.Add(_rules);
         Children.Add(_scroller);
@@ -83,6 +94,11 @@ public sealed partial class PaperEditor : Grid
     {
         var row = new LineRow(_lineBox) { Text = text };
         row.TextEdited += OnRowEdited;
+        row.Focused += r =>
+        {
+            _focusedRow = r;
+            EnsureRowVisible(r);
+        };
         row.FocusLeft += (r, caret) =>
         {
             // A row blurred by its own removal (merge/discard) keeps the
@@ -199,6 +215,29 @@ public sealed partial class PaperEditor : Grid
 
         // Best-effort column memory: same horizontal position, clamped.
         _rows[target].FocusAt(column);
+    }
+
+    /// <summary>Scrolls just enough to keep the row fully inside the viewport (plus one rule of breathing room).</summary>
+    private void EnsureRowVisible(LineRow row)
+    {
+        if (_scroller.ViewportHeight <= 0 || !_rows.Contains(row))
+        {
+            return;
+        }
+
+        var top = row.TransformToVisual(_panel).TransformPoint(default).Y;
+        var bottom = top + Math.Max(row.ActualHeight, _lineBox);
+        var viewTop = _scroller.VerticalOffset;
+        var viewBottom = viewTop + _scroller.ViewportHeight;
+
+        if (bottom > viewBottom)
+        {
+            _scroller.ChangeView(null, bottom - _scroller.ViewportHeight + _lineBox, null, disableAnimation: false);
+        }
+        else if (top < viewTop)
+        {
+            _scroller.ChangeView(null, Math.Max(0, top - _lineBox), null, disableAnimation: false);
+        }
     }
 
     private void OnBackgroundPressed(object sender, PointerRoutedEventArgs e)

@@ -9,7 +9,9 @@ namespace PaperNotes.Droid;
 [Activity(
     MainLauncher = true,
     ConfigurationChanges = global::Uno.UI.ActivityHelper.AllConfigChanges,
-    WindowSoftInputMode = SoftInput.AdjustNothing | SoftInput.StateHidden
+    // AdjustResize shrinks the window when the soft keyboard shows, so the
+    // editor's ScrollViewer can bring the focused line above it.
+    WindowSoftInputMode = SoftInput.AdjustResize | SoftInput.StateHidden
 )]
 public class MainActivity : Microsoft.UI.Xaml.ApplicationActivity
 {
