@@ -1,0 +1,91 @@
+<Page x:Class="PaperNotes.Presentation.NotePage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:controls="using:PaperNotes.Controls"
+      xmlns:toolkit="using:Uno.UI.Toolkit"
+      Background="{StaticResource PaperBrush}">
+
+  <Grid toolkit:VisibleBoundsPadding.PaddingMask="All">
+    <Grid x:Name="Content">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="*" />
+      </Grid.RowDefinitions>
+
+      <!-- Widget titlebar row (visible in Widget form factor only) -->
+      <Border x:Name="WidgetTitlebar"
+              Grid.Row="0"
+              Background="{StaticResource Paper2Brush}"
+              Visibility="Collapsed"
+              Padding="12,6">
+        <TextBlock Text="paper — note"
+                   FontFamily="{StaticResource MonoFont}"
+                   FontSize="10"
+                   FontWeight="Medium"
+                   CharacterSpacing="220"
+                   Foreground="{StaticResource GraphiteBrush}" />
+      </Border>
+
+      <!-- Eyebrow bar: identity left, save status right, 1px ink rule under -->
+      <Border x:Name="EyebrowBar"
+              Grid.Row="1"
+              BorderBrush="{StaticResource InkBrush}"
+              BorderThickness="0,0,0,1"
+              Margin="22,14,22,0"
+              Padding="0,0,0,8">
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+          <TextBlock Grid.Column="0"
+                     Text="PAPER · NOTE"
+                     FontFamily="{StaticResource MonoFont}"
+                     FontSize="10.5"
+                     FontWeight="Medium"
+                     CharacterSpacing="220"
+                     Foreground="{StaticResource InkBrush}"
+                     VerticalAlignment="Center" />
+          <TextBlock Grid.Column="1"
+                     x:Name="StatusText"
+                     Text="{x:Bind ViewModel.SaveStatus, Mode=OneWay}"
+                     FontFamily="{StaticResource SerifFont}"
+                     FontStyle="Italic"
+                     FontSize="15"
+                     Foreground="{StaticResource RedBrush}"
+                     AutomationProperties.LiveSetting="Polite"
+                     VerticalAlignment="Center" />
+        </Grid>
+      </Border>
+
+      <!-- Title: borderless, Faint underline turning Red on focus -->
+      <Border x:Name="TitleUnderline"
+              Grid.Row="2"
+              BorderBrush="{StaticResource FaintBrush}"
+              BorderThickness="0,0,0,1"
+              Margin="22,10,22,12">
+        <TextBox x:Name="TitleBox"
+                 Style="{StaticResource PaperTextBoxStyle}"
+                 PlaceholderText="untitled"
+                 AutomationProperties.Name="Note title"
+                 FontSize="30"
+                 FontWeight="Light"
+                 Padding="0,0,0,6" />
+      </Border>
+
+      <!-- The sheet: 1px ink border around the ruled editor -->
+      <Border x:Name="EditorBorder"
+              Grid.Row="3"
+              BorderBrush="{StaticResource InkBrush}"
+              BorderThickness="1"
+              Margin="22,0,22,22">
+        <controls:PaperEditor x:Name="Editor" />
+      </Border>
+    </Grid>
+
+    <!-- Paper grain over the whole page; never intercepts input -->
+    <controls:GrainOverlay />
+  </Grid>
+</Page>

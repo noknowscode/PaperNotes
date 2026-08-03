@@ -1,0 +1,201 @@
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Input;
+
+namespace PaperNotes.Controls;
+
+/// <summary>
+/// The numbered ruled editor: a stack of LineRows over a scroll-synced Skia
+/// rules layer. Owns transient editing state (focused line, caret); commits
+/// line changes outward through <see cref="LinesChanged"/>.
+/// </summary>
+public sealed partial class PaperEditor : Grid
+{
+    private const double InnerPadding = 16;
+
+    private readonly RulesLayer _rules;
+    private readonly ScrollViewer _scroller;
+    private readonly StackPanel _panel;
+    private readonly List<LineRow> _rows = [];
+    private readonly double _lineBox;
+    private bool _suppressChange;
+
+    public event EventHandler? LinesChanged;
+
+    public PaperEditor()
+    {
+        _lineBox = (double)Application.Current.Resources["LineBoxHeight"];
+
+        _rules = new RulesLayer
+        {
+            LineBoxHeight = _lineBox,
+            TopPadding = InnerPadding,
+        };
+
+        _panel = new StackPanel
+        {
+            Padding = new Thickness(0, InnerPadding, InnerPadding, InnerPadding),
+        };
+
+        _scroller = new ScrollViewer
+        {
+            Content = _panel,
+            HorizontalScrollMode = ScrollMode.Disabled,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Hidden,
+        };
+        _scroller.ViewChanged += (_, _) => _rules.ScrollOffset = _scroller.VerticalOffset;
+
+        Children.Add(_rules);
+        Children.Add(_scroller);
+
+        // Paper behavior: a tap below the last line writes on the next free rule.
+        _scroller.PointerPressed += OnBackgroundPressed;
+
+        SetLines([string.Empty]);
+    }
+
+    public void SetLines(IReadOnlyList<string> lines)
+    {
+        _suppressChange = true;
+        _panel.Children.Clear();
+        _rows.Clear();
+
+        var source = lines.Count > 0 ? lines : [string.Empty];
+        foreach (var text in source)
+        {
+            AppendRow(text);
+        }
+
+        Renumber();
+        _suppressChange = false;
+    }
+
+    public IReadOnlyList<string> GetLines() => [.. _rows.Select(r => r.Text)];
+
+    public void FocusFirstLine() => _rows[0].FocusAt(0);
+
+    private LineRow AppendRow(string text) => InsertRow(_rows.Count, text);
+
+    private LineRow InsertRow(int index, string text)
+    {
+        var row = new LineRow(_lineBox) { Text = text };
+        row.TextEdited += OnRowEdited;
+        row.SplitRequested += OnSplit;
+        row.MergeWithPreviousRequested += OnMergePrevious;
+        row.MergeWithNextRequested += OnMergeNext;
+        row.MoveFocusRequested += OnMoveFocus;
+        _rows.Insert(index, row);
+        _panel.Children.Insert(index, row);
+        return row;
+    }
+
+    private void RemoveRow(int index)
+    {
+        _panel.Children.RemoveAt(index);
+        _rows.RemoveAt(index);
+    }
+
+    private void Renumber()
+    {
+        for (var i = 0; i < _rows.Count; i++)
+        {
+            _rows[i].Index = i;
+        }
+
+        AutomationProperties.SetName(this, $"Note, {_rows.Count} lines");
+
+        // The empty sheet invites writing on line 1 only.
+        _rows[0].PlaceholderText = _rows.Count == 1 && _rows[0].Text.Length == 0
+            ? "start typing…"
+            : string.Empty;
+    }
+
+    private void OnRowEdited(LineRow row)
+    {
+        if (!_suppressChange)
+        {
+            LinesChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    private void OnSplit(LineRow row, int caretIndex)
+    {
+        var index = _rows.IndexOf(row);
+        var result = LineOperations.SplitLine(GetLines(), index, caretIndex);
+
+        _suppressChange = true;
+        row.Text = result.Lines[index];
+        var newRow = InsertRow(result.FocusIndex, result.Lines[result.FocusIndex]);
+        Renumber();
+        _suppressChange = false;
+
+        newRow.IsNew = true;
+        newRow.FocusAt(result.CaretIndex);
+        LinesChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void OnMergePrevious(LineRow row)
+    {
+        var index = _rows.IndexOf(row);
+        if (index <= 0)
+        {
+            return;
+        }
+
+        var result = LineOperations.MergeWithPrevious(GetLines(), index);
+
+        _suppressChange = true;
+        _rows[index - 1].Text = result.Lines[result.FocusIndex];
+        RemoveRow(index);
+        Renumber();
+        _suppressChange = false;
+
+        _rows[result.FocusIndex].FocusAt(result.CaretIndex);
+        LinesChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void OnMergeNext(LineRow row)
+    {
+        var index = _rows.IndexOf(row);
+        if (index >= _rows.Count - 1)
+        {
+            return;
+        }
+
+        var result = LineOperations.MergeWithNext(GetLines(), index);
+
+        _suppressChange = true;
+        row.Text = result.Lines[result.FocusIndex];
+        RemoveRow(index + 1);
+        Renumber();
+        _suppressChange = false;
+
+        row.FocusAt(result.CaretIndex);
+        LinesChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void OnMoveFocus(LineRow row, int column, bool moveDown)
+    {
+        var index = _rows.IndexOf(row);
+        var target = moveDown ? index + 1 : index - 1;
+        if (target < 0 || target >= _rows.Count)
+        {
+            return;
+        }
+
+        // Best-effort column memory: same horizontal position, clamped.
+        _rows[target].FocusAt(column);
+    }
+
+    private void OnBackgroundPressed(object sender, PointerRoutedEventArgs e)
+    {
+        var last = _rows[^1];
+        var position = e.GetCurrentPoint(_panel).Position;
+        var panelBottom = _panel.ActualHeight - _panel.Padding.Bottom;
+        if (position.Y > panelBottom || e.OriginalSource == _scroller)
+        {
+            last.FocusAtEnd();
+            e.Handled = true;
+        }
+    }
+}

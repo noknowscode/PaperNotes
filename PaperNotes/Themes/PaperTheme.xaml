@@ -22,10 +22,53 @@
   <FontFamily x:Key="MonoFont">ms-appx:///Assets/Fonts/MartianMono-VF.ttf#Martian Mono</FontFamily>
   <FontFamily x:Key="SerifFont">ms-appx:///Assets/Fonts/Newsreader-Italic-VF.ttf#Newsreader</FontFamily>
 
-  <!-- The ruled grid unit: one line box. Initial values from the web
-       prototype; locked by the line-height measurement spike. -->
+  <!-- The ruled grid unit: one line box. 28 locked from the measurement
+       spike (natural 14px Martian Mono line box is 17px, so 28 clears it). -->
   <x:Double x:Key="LineBoxHeight">28</x:Double>
-  <x:Double x:Key="WidgetLineBoxHeight">26</x:Double>
+  <x:Double x:Key="WidgetLineBoxHeight">28</x:Double>
   <x:Double x:Key="BodyFontSize">14</x:Double>
+  <x:Double x:Key="GutterWidth">34</x:Double>
+
+  <!-- TextBox stripped to its content presenter: no chrome, no focus visuals.
+       ContentElement + PlaceholderTextContentPresenter are the template parts
+       the control contract requires. -->
+  <Style x:Key="PaperTextBoxStyle" TargetType="TextBox">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Margin" Value="0" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="MinWidth" Value="0" />
+    <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
+    <Setter Property="PlaceholderForeground" Value="{StaticResource FaintBrush}" />
+    <Setter Property="SelectionHighlightColor" Value="{StaticResource RedColor}" />
+    <Setter Property="FontFamily" Value="{StaticResource MonoFont}" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="TextBox">
+          <Grid Background="{TemplateBinding Background}">
+            <TextBlock x:Name="PlaceholderTextContentPresenter"
+                       Text="{TemplateBinding PlaceholderText}"
+                       Foreground="{TemplateBinding PlaceholderForeground}"
+                       FontFamily="{TemplateBinding FontFamily}"
+                       FontSize="{TemplateBinding FontSize}"
+                       FontWeight="{TemplateBinding FontWeight}"
+                       TextWrapping="{TemplateBinding TextWrapping}"
+                       Padding="{TemplateBinding Padding}"
+                       IsHitTestVisible="False" />
+            <ScrollViewer x:Name="ContentElement"
+                          HorizontalScrollMode="Disabled"
+                          HorizontalScrollBarVisibility="Hidden"
+                          VerticalScrollMode="Disabled"
+                          VerticalScrollBarVisibility="Hidden"
+                          IsTabStop="False"
+                          ZoomMode="Disabled"
+                          Padding="{TemplateBinding Padding}"
+                          BorderThickness="0" />
+          </Grid>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
 
 </ResourceDictionary>

@@ -16,6 +16,7 @@
     <Compile Include="..\PaperNotes\Services\NoteStore.cs" Link="Linked\NoteStore.cs" />
     <Compile Include="..\PaperNotes\Services\Debouncer.cs" Link="Linked\Debouncer.cs" />
     <Compile Include="..\PaperNotes\Controls\LineOperations.cs" Link="Linked\LineOperations.cs" />
+    <Compile Include="..\PaperNotes\Controls\KeywordStyler.cs" Link="Linked\KeywordStyler.cs" />
   </ItemGroup>
 
   <ItemGroup>
