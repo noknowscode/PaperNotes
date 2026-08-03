@@ -1,6 +1,9 @@
 # HANDOFF — PaperNotes end-to-end build + multi-note stack
 Updated: 2026-08-03 (second pass)
 
+## Fourth-pass additions (same day): Android on-device + mobile UX
+Deployed to the Pixel 8 (`dotnet build -f net10.0-android -t:Run -p:AdbTarget="-s <serial>"`). Two transient build failures were **host memory pressure** (d8 `java.exe` exit 1, then MANIFESTMERGER "insufficient memory for the JRE") — free RAM and rebuild, nothing is wrong with the project. Comments (`// …`) now render in red Newsreader italic (fig. 00 annotations; `TokenKind.Comment`). Mobile got the sheet-control cluster + INDEX toggle (index renders as a sheet swapped over the editor — DrawerControl avoided deliberately) and tap-anywhere-resumes-last-caret (editor records row+caret on blur; falls back to last-line-end on untouched sheets; memory reset on SetLines). All verified on-device via `adb input tap/text` + `screencap` — no desktop focus stealing. Remaining mobile gap: keyboard avoidance for lines low on the sheet (untested); phone store is device-local (no sync).
+
 ## Third-pass additions (same day): caret alignment
 The caret on Uno Skia TextBox is drawn from **natural font metrics** and ignores any LineHeight stamped on the internal text view — probes showed a 17px caret at the top of a 34px BlockLineHeight box (misaligned with glyphs), and stamping made it grow 17→34 on the first keystroke. Final scheme: edit mode runs on pure natural metrics (caret+glyphs always agree), the box is margin-dropped `lineBox − naturalLine` onto the rule, `LineRow.MinHeight = lineBox`, and the row holds its measured footprint during edit. Known v1 tradeoff: a wrapped row compresses to natural spacing while being edited, snapping back to the 34px grid on blur. Desktop title weight is now Medium. Do NOT reintroduce internal-TextBlock LineHeight stamping — the caret will never follow it.
 
