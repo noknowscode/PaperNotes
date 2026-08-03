@@ -130,6 +130,7 @@ public sealed partial class PaperEditor : Grid
         _suppressChange = false;
 
         newRow.IsNew = true;
+        QuietMotion.PlayEntrance(newRow, riseFrom: 3, TimeSpan.FromMilliseconds(500));
         newRow.FocusAt(result.CaretIndex);
         LinesChanged?.Invoke(this, EventArgs.Empty);
     }

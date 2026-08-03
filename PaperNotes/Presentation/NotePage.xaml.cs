@@ -44,6 +44,10 @@ public sealed partial class NotePage : Page
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
+        // Page load-in: the sheet was already there, it just settles into view.
+        // Restore completes inside this window, so it reads as the entrance.
+        Controls.QuietMotion.PlayEntrance(Content, riseFrom: 8, TimeSpan.FromMilliseconds(850));
+
         var note = await ViewModel.LoadAsync();
         if (note is not null)
         {

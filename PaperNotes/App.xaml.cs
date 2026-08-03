@@ -24,15 +24,22 @@ public partial class App : Application
         var isWidget = !OperatingSystem.IsAndroid() && !OperatingSystem.IsIOS();
         if (isWidget)
         {
-            // Widget form factor: tighter ruled grid, fixed small window.
+            // Widget form factor: fixed small window on the shared ruled grid.
             Resources["LineBoxHeight"] = (double)Resources["WidgetLineBoxHeight"];
-            ConfigureWidgetWindow(MainWindow);
         }
 
         // One page, one service, one view model; no frame, no DI container.
         var store = new NoteStore(Windows.Storage.ApplicationData.Current.LocalFolder.Path);
         var viewModel = new NoteViewModel(store, MainWindow.DispatcherQueue);
-        MainWindow.Content = new NotePage(viewModel);
+        var page = new NotePage(viewModel);
+        MainWindow.Content = page;
+
+        if (isWidget)
+        {
+            ConfigureWidgetWindow(MainWindow);
+            // XamlRoot has no scale until the tree loads; re-apply with the real one.
+            page.Loaded += (_, _) => ConfigureWidgetWindow(MainWindow);
+        }
 
         MainWindow.SetWindowIcon();
         MainWindow.Activate();
