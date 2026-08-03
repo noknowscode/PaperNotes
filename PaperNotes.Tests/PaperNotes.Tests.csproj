@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <!-- Tests use explicit WaitAsync timeouts; the TestContext token pattern adds noise. -->
+    <NoWarn>$(NoWarn);xUnit1051</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The app head is a multi-targeted Exe; link the pure sources instead of referencing it. -->
+    <Compile Include="..\PaperNotes\Models\Note.cs" Link="Linked\Note.cs" />
+    <Compile Include="..\PaperNotes\Services\INoteStore.cs" Link="Linked\INoteStore.cs" />
+    <Compile Include="..\PaperNotes\Services\NoteStore.cs" Link="Linked\NoteStore.cs" />
+    <Compile Include="..\PaperNotes\Services\Debouncer.cs" Link="Linked\Debouncer.cs" />
+    <Compile Include="..\PaperNotes\Controls\LineOperations.cs" Link="Linked\LineOperations.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+
+</Project>
