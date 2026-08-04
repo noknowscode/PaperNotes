@@ -37,6 +37,11 @@ public sealed partial class PaperEditor : Grid
         _panel = new StackPanel
         {
             Padding = new Thickness(0, InnerPadding, InnerPadding, InnerPadding),
+            // At fractional DPI scales (Pixel 8 = 2.625×) per-row pixel
+            // rounding accumulates and walks the text off the Skia rules,
+            // which draw at exact logical multiples. Fractional layout keeps
+            // every row exactly one line box tall.
+            UseLayoutRounding = false,
         };
 
         _scroller = new ScrollViewer

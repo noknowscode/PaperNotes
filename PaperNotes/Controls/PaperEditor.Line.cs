@@ -17,6 +17,18 @@ public sealed partial class LineRow : Grid
     private static double _charWidth;    // Martian Mono advance at body size, measured once
     private static double _naturalLine;  // natural line box of the body face, measured once
 
+    // Soft keyboards delete through the IME and never raise KeyDown for a
+    // backspace with nothing before the caret — so on touch targets each edit
+    // box starts with an invisible zero-width sentinel. Deleting it IS the
+    // "backspace at line start" signal, detected in TextChanged.
+    private const char Sentinel = (char)0x200B; // zero-width space
+    private static readonly bool UseSentinel = OperatingSystem.IsAndroid() || OperatingSystem.IsIOS();
+    private static int SentinelLength => UseSentinel ? 1 : 0;
+
+    private static string ToBoxText(string text) => UseSentinel ? Sentinel + text : text;
+
+    private int LogicalCaret => Math.Max(0, _box.SelectionStart - SentinelLength);
+
     private readonly TextBlock _number;
     private readonly TextBlock _display;
     private readonly TextBox _box;
@@ -99,19 +111,24 @@ public sealed partial class LineRow : Grid
         };
         SetColumn(_box, 1);
 
-        _box.TextChanged += (_, _) =>
+        _box.TextChanged += (_, _) => OnBoxTextChanged();
+        if (UseSentinel)
         {
-            if (_editing && _box.Text != _text)
+            // The caret must never sit before the sentinel.
+            _box.SelectionChanged += (_, _) =>
             {
-                _text = _box.Text;
-                TextEdited?.Invoke(this);
-            }
-        };
+                if (_editing && _box.SelectionStart == 0 && _box.SelectionLength == 0 && _box.Text.Length > 0)
+                {
+                    _box.SelectionStart = SentinelLength;
+                }
+            };
+        }
+
         _box.KeyDown += OnKeyDown;
         _box.GotFocus += (_, _) => Focused?.Invoke(this);
         _box.LostFocus += (_, _) =>
         {
-            FocusLeft?.Invoke(this, _box.SelectionStart);
+            FocusLeft?.Invoke(this, LogicalCaret);
             ExitEdit();
         };
 
@@ -139,12 +156,44 @@ public sealed partial class LineRow : Grid
         set
         {
             _text = value;
-            if (_box.Text != value)
+            var boxText = ToBoxText(value);
+            if (_box.Text != boxText)
             {
-                _box.Text = value;
+                _box.Text = boxText;
             }
 
             RenderDisplay();
+        }
+    }
+
+    private void OnBoxTextChanged()
+    {
+        if (!_editing)
+        {
+            return;
+        }
+
+        var boxText = _box.Text;
+        if (UseSentinel && (boxText.Length == 0 || boxText[0] != Sentinel))
+        {
+            // The sentinel was deleted: backspace at the line start. Put it
+            // back (the row may be line 1, where merge is a no-op) and merge.
+            _box.Text = ToBoxText(boxText.TrimStart(Sentinel));
+            _box.SelectionStart = SentinelLength;
+            MergeWithPreviousRequested?.Invoke(this);
+            return;
+        }
+
+        var newText = boxText[SentinelLength..];
+        if (UseSentinel && newText.Contains(Sentinel))
+        {
+            newText = newText.Replace(Sentinel.ToString(), string.Empty);
+        }
+
+        if (newText != _text)
+        {
+            _text = newText;
+            TextEdited?.Invoke(this);
         }
     }
 
@@ -158,7 +207,7 @@ public sealed partial class LineRow : Grid
         }
     }
 
-    public int CaretIndex => _box.SelectionStart;
+    public int CaretIndex => LogicalCaret;
 
     /// <summary>Marks a freshly inserted row; the motion pass plays its settle animation.</summary>
     public bool IsNew { get; set; }
@@ -167,12 +216,12 @@ public sealed partial class LineRow : Grid
     {
         EnterEdit();
         _box.Focus(FocusState.Programmatic);
-        var clamped = Math.Clamp(caretIndex, 0, _box.Text.Length);
+        var clamped = Math.Clamp(caretIndex + SentinelLength, SentinelLength, _box.Text.Length);
         _box.SelectionStart = clamped;
         _box.SelectionLength = 0;
     }
 
-    public void FocusAtEnd() => FocusAt(_box.Text.Length);
+    public void FocusAtEnd() => FocusAt(_text.Length);
 
     public bool IsWrapped => ActualHeight > _lineBox * 1.5;
 
@@ -295,11 +344,11 @@ public sealed partial class LineRow : Grid
         switch (e.Key)
         {
             case VirtualKey.Enter:
-                SplitRequested?.Invoke(this, _box.SelectionStart);
+                SplitRequested?.Invoke(this, LogicalCaret);
                 e.Handled = true;
                 break;
 
-            case VirtualKey.Back when _box.SelectionStart == 0 && _box.SelectionLength == 0:
+            case VirtualKey.Back when _box.SelectionStart <= SentinelLength && _box.SelectionLength == 0:
                 MergeWithPreviousRequested?.Invoke(this);
                 e.Handled = true;
                 break;
@@ -309,18 +358,18 @@ public sealed partial class LineRow : Grid
                 e.Handled = true;
                 break;
 
-            case VirtualKey.Up when !IsWrapped || _box.SelectionStart == 0:
-                MoveFocusRequested?.Invoke(this, _box.SelectionStart, false);
+            case VirtualKey.Up when !IsWrapped || _box.SelectionStart <= SentinelLength:
+                MoveFocusRequested?.Invoke(this, LogicalCaret, false);
                 e.Handled = true;
                 break;
 
             case VirtualKey.Down when !IsWrapped || _box.SelectionStart == _box.Text.Length:
-                MoveFocusRequested?.Invoke(this, _box.SelectionStart, true);
+                MoveFocusRequested?.Invoke(this, LogicalCaret, true);
                 e.Handled = true;
                 break;
 
             case VirtualKey.Tab:
-                var caret = _box.SelectionStart;
+                var caret = Math.Max(_box.SelectionStart, SentinelLength);
                 _box.Text = _box.Text.Insert(caret, "  ");
                 _box.SelectionStart = caret + 2;
                 e.Handled = true;
