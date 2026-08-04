@@ -131,6 +131,19 @@
           </Border>
         </Grid>
 
+        <!-- A fresh sheet waiting behind the pen tray: the NEW pull gesture
+             drags it up over the current one; past a third it settles in. -->
+        <Border x:Name="NewSheetPreview"
+                Grid.Column="1"
+                Background="{StaticResource PaperBrush}"
+                BorderBrush="{StaticResource InkBrush}"
+                BorderThickness="1"
+                Margin="22,14,22,22"
+                Visibility="Collapsed"
+                IsHitTestVisible="False">
+          <controls:RulesLayer x:Name="PreviewRules" TopPadding="20" />
+        </Border>
+
         <!-- Mobile index: the index is itself a sheet, swapped over the editor -->
         <Border x:Name="MobileIndex"
                 Grid.Column="1"

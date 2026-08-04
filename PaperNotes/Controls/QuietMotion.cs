@@ -66,6 +66,25 @@ public static class QuietMotion
         exit.Begin();
     }
 
+    /// <summary>Glides a translate transform to a target Y on the house curve; fires <paramref name="completed"/> at rest.</summary>
+    public static void Glide(UIElement element, TranslateTransform transform, double toY, TimeSpan duration, Action? completed = null)
+    {
+        if (!AnimationsEnabled)
+        {
+            transform.Y = toY;
+            completed?.Invoke();
+            return;
+        }
+
+        var storyboard = BuildStoryboard(element, transform, transform.X, toY, element.Opacity, duration);
+        if (completed is not null)
+        {
+            storyboard.Completed += (_, _) => completed();
+        }
+
+        storyboard.Begin();
+    }
+
     private static void PlayEnterFrom(UIElement element, double fromX, double fromY, TimeSpan duration)
     {
         if (!AnimationsEnabled)

@@ -11,7 +11,10 @@ public sealed partial class NotePage : Page
 {
     public NoteViewModel ViewModel { get; }
 
+    private readonly TranslateTransform _pullTransform = new();
     private bool _swapping;
+    private bool _pulling;
+    private DateTime _lastNewSheet = DateTime.MinValue;
 
     public NotePage(NoteViewModel viewModel)
     {
@@ -43,6 +46,13 @@ public sealed partial class NotePage : Page
             ActionBar.Visibility = Visibility.Visible;
             Editor.SheetEditingChanged += editing =>
                 ActionBar.Visibility = editing ? Visibility.Collapsed : Visibility.Visible;
+
+            // The fresh sheet idles offscreen below the tray, ready to pull.
+            PreviewRules.LineBoxHeight = (double)Application.Current.Resources["LineBoxHeight"];
+            NewSheetPreview.RenderTransform = _pullTransform;
+            NewSheetPreview.Visibility = Visibility.Visible;
+            _pullTransform.Y = 4000;
+            WirePullGesture();
             return;
         }
 
@@ -242,11 +252,77 @@ public sealed partial class NotePage : Page
 
     // ---- Sheet controls: swap / new / discard --------------------------------
 
+    // ---- NEW pull gesture: drag a fresh sheet out of the tray ----------------
+
+    private void WirePullGesture()
+    {
+        BarNewButton.ManipulationMode = ManipulationModes.TranslateY;
+        BarNewButton.ManipulationStarted += (_, _) =>
+        {
+            if (_swapping)
+            {
+                return;
+            }
+
+            _pulling = true;
+            _pullTransform.Y = NewSheetPreview.ActualHeight;
+        };
+        BarNewButton.ManipulationDelta += (_, e) =>
+        {
+            if (_pulling)
+            {
+                var height = NewSheetPreview.ActualHeight;
+                _pullTransform.Y = Math.Clamp(height + e.Cumulative.Translation.Y, 0, height);
+            }
+        };
+        BarNewButton.ManipulationCompleted += (_, e) =>
+        {
+            if (!_pulling)
+            {
+                return;
+            }
+
+            _pulling = false;
+            var height = NewSheetPreview.ActualHeight;
+            var pulled = height - _pullTransform.Y;
+
+            if (pulled < 12 && e.Velocities.Linear.Y > -0.4)
+            {
+                _pullTransform.Y = 4000; // a mere touch: leave it to Tapped
+                return;
+            }
+
+            // Two-zone snap: a third of the way, or a flick, commits.
+            if (pulled > height / 3 || e.Velocities.Linear.Y < -0.4)
+            {
+                QuietMotion.Glide(NewSheetPreview, _pullTransform, 0, TimeSpan.FromMilliseconds(250), () =>
+                {
+                    _lastNewSheet = DateTime.UtcNow;
+                    ApplyNote(ViewModel.NewNote());
+                    RebuildIndexRail();
+                    _pullTransform.Y = 4000; // the real blank sheet beneath is identical
+                });
+            }
+            else
+            {
+                QuietMotion.Glide(NewSheetPreview, _pullTransform, height, TimeSpan.FromMilliseconds(200),
+                    () => _pullTransform.Y = 4000);
+            }
+        };
+    }
+
     private void WireSheetControls()
     {
         // The pen tray (mobile floating bar) drives the same operations.
         BarIndexButton.Tapped += (_, _) => ToggleMobileIndex();
-        BarNewButton.Tapped += (_, _) => RunSheetOp(ViewModel.NewNote, exitDx: -24, enterDx: 24);
+        BarNewButton.Tapped += (_, _) =>
+        {
+            // A pull that just committed also releases a tap; don't double up.
+            if (DateTime.UtcNow - _lastNewSheet > TimeSpan.FromMilliseconds(500))
+            {
+                RunSheetOp(ViewModel.NewNote, exitDx: -24, enterDx: 24);
+            }
+        };
         BarDiscardButton.Tapped += (_, _) => RunSheetOp(ViewModel.DiscardNote, exitDy: 18, enterDy: 8);
 
         WireControl(IndexButton, ToggleMobileIndex);
