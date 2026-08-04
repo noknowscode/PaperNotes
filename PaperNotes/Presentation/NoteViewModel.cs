@@ -104,12 +104,21 @@ public sealed class NoteViewModel(INoteStore store, DispatcherQueue dispatcher)
     }
 
     /// <summary>Throws the current sheet away. The last sheet is replaced by a blank one.</summary>
-    public Note DiscardNote()
+    public Note DiscardNote() => DeleteNote(_currentIndex);
+
+    /// <summary>Removes any sheet from the stack (index rail / mobile index ×).</summary>
+    public Note DeleteNote(int index)
     {
-        _notes.RemoveAt(_currentIndex);
+        index = Math.Clamp(index, 0, _notes.Count - 1);
+        _notes.RemoveAt(index);
         if (_notes.Count == 0)
         {
             _notes.Add(Note.Empty);
+        }
+
+        if (index < _currentIndex)
+        {
+            _currentIndex--;
         }
 
         _currentIndex = Math.Min(_currentIndex, _notes.Count - 1);

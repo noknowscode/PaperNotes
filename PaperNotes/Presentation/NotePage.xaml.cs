@@ -121,44 +121,87 @@ public sealed partial class NotePage : Page
         var isCurrent = index == ViewModel.CurrentIndex;
         var ink = (Brush)Application.Current.Resources["InkBrush"];
         var graphite = (Brush)Application.Current.Resources["GraphiteBrush"];
+        var red = (Brush)Application.Current.Resources["RedBrush"];
+        var mono = (FontFamily)Application.Current.Resources["MonoFont"];
 
-        var panel = new StackPanel
+        var row = new Grid
         {
-            Orientation = Orientation.Horizontal,
-            Spacing = 10,
             Padding = new Thickness(0, 4, 0, 4),
+            ColumnSpacing = 10,
             Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
         };
-        panel.Children.Add(new TextBlock
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        var number = new TextBlock
         {
             Text = (index + 1).ToString("00"),
-            FontFamily = (FontFamily)Application.Current.Resources["MonoFont"],
+            FontFamily = mono,
             FontSize = 9,
             CharacterSpacing = 100,
             Foreground = graphite,
             VerticalAlignment = VerticalAlignment.Center,
-        });
+        };
+        Grid.SetColumn(number, 0);
+        row.Children.Add(number);
+
         var titleBlock = new TextBlock
         {
             Text = string.IsNullOrWhiteSpace(title) ? "untitled" : title,
-            FontFamily = (FontFamily)Application.Current.Resources["MonoFont"],
+            FontFamily = mono,
             FontSize = 11,
             FontWeight = isCurrent ? Microsoft.UI.Text.FontWeights.Medium : Microsoft.UI.Text.FontWeights.Normal,
             Foreground = isCurrent ? ink : graphite,
             TextTrimming = TextTrimming.CharacterEllipsis,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        panel.Children.Add(titleBlock);
+        Grid.SetColumn(titleBlock, 1);
+        row.Children.Add(titleBlock);
 
-        AutomationProperties.SetName(panel, $"Open sheet {index + 1}: {titleBlock.Text}");
-
-        if (!isCurrent)
+        // Hover-revealed delete: precise on desktop, invisible until wanted.
+        var delete = new TextBlock
         {
-            panel.PointerEntered += (_, _) => titleBlock.Foreground = ink;
-            panel.PointerExited += (_, _) => titleBlock.Foreground = graphite;
-        }
+            Text = "×",
+            FontFamily = mono,
+            FontSize = 12,
+            Foreground = graphite,
+            Opacity = 0,
+            Padding = new Thickness(6, 0, 6, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        AutomationProperties.SetName(delete, $"Delete sheet {index + 1}: {titleBlock.Text}");
+        Grid.SetColumn(delete, 2);
+        row.Children.Add(delete);
 
-        panel.Tapped += (_, _) =>
+        AutomationProperties.SetName(row, $"Open sheet {index + 1}: {titleBlock.Text}");
+
+        row.PointerEntered += (_, _) =>
+        {
+            delete.Opacity = 1;
+            if (!isCurrent)
+            {
+                titleBlock.Foreground = ink;
+            }
+        };
+        row.PointerExited += (_, _) =>
+        {
+            delete.Opacity = 0;
+            delete.Foreground = graphite;
+            if (!isCurrent)
+            {
+                titleBlock.Foreground = graphite;
+            }
+        };
+        delete.PointerEntered += (_, _) => delete.Foreground = red;
+        delete.PointerExited += (_, _) => delete.Foreground = graphite;
+        delete.Tapped += (_, e) =>
+        {
+            e.Handled = true;
+            DeleteFromIndex(index);
+        };
+
+        row.Tapped += (_, _) =>
         {
             var delta = index - ViewModel.CurrentIndex;
             if (delta == 0 || _swapping)
@@ -171,7 +214,32 @@ public sealed partial class NotePage : Page
             RunSheetOp(() => ViewModel.JumpTo(index), exitDx: 24 * dir, enterDx: -24 * dir);
         };
 
-        return panel;
+        return row;
+    }
+
+    /// <summary>Deletes any sheet from the rail/index; the current one leaves with the discard motion.</summary>
+    private void DeleteFromIndex(int index)
+    {
+        if (_swapping)
+        {
+            return;
+        }
+
+        if (index == ViewModel.CurrentIndex)
+        {
+            RunSheetOp(() => ViewModel.DeleteNote(index), exitDy: 18, enterDy: 8);
+        }
+        else
+        {
+            CommitEdit();
+            ViewModel.DeleteNote(index);
+            RebuildIndexRail();
+        }
+
+        if (MobileIndex.Visibility == Visibility.Visible)
+        {
+            RebuildMobileIndex();
+        }
     }
 
     /// <summary>Mobile: the index swaps over the sheet like another piece of paper.</summary>
@@ -183,6 +251,13 @@ public sealed partial class NotePage : Page
             return;
         }
 
+        RebuildMobileIndex();
+        MobileIndex.Visibility = Visibility.Visible;
+        Controls.QuietMotion.PlayEntrance(MobileIndex, riseFrom: 8, TimeSpan.FromMilliseconds(350));
+    }
+
+    private void RebuildMobileIndex()
+    {
         MobileIndexList.Children.Clear();
         var titles = ViewModel.Titles;
         for (var i = 0; i < titles.Count; i++)
@@ -201,42 +276,71 @@ public sealed partial class NotePage : Page
             };
             MobileIndexList.Children.Add(entry);
         }
-
-        MobileIndex.Visibility = Visibility.Visible;
-        Controls.QuietMotion.PlayEntrance(MobileIndex, riseFrom: 8, TimeSpan.FromMilliseconds(350));
     }
 
     private FrameworkElement BuildMobileIndexEntry(int index, string title)
     {
         var isCurrent = index == ViewModel.CurrentIndex;
-        var panel = new StackPanel
+        var mono = (FontFamily)Application.Current.Resources["MonoFont"];
+        var shownTitle = string.IsNullOrWhiteSpace(title) ? "untitled" : title;
+
+        var row = new Grid
         {
-            Orientation = Orientation.Horizontal,
-            Spacing = 14,
-            Padding = new Thickness(4, 11, 4, 11), // ≥40px touch target
+            Padding = new Thickness(4, 3, 0, 3),
+            ColumnSpacing = 14,
             Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
         };
-        panel.Children.Add(new TextBlock
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        var number = new TextBlock
         {
             Text = (index + 1).ToString("00"),
-            FontFamily = (FontFamily)Application.Current.Resources["MonoFont"],
+            FontFamily = mono,
             FontSize = 11,
             CharacterSpacing = 100,
             Foreground = (Brush)Application.Current.Resources["GraphiteBrush"],
             VerticalAlignment = VerticalAlignment.Center,
-        });
-        panel.Children.Add(new TextBlock
+        };
+        Grid.SetColumn(number, 0);
+        row.Children.Add(number);
+
+        var titleBlock = new TextBlock
         {
-            Text = string.IsNullOrWhiteSpace(title) ? "untitled" : title,
-            FontFamily = (FontFamily)Application.Current.Resources["MonoFont"],
+            Text = shownTitle,
+            FontFamily = mono,
             FontSize = 14,
             FontWeight = isCurrent ? Microsoft.UI.Text.FontWeights.Medium : Microsoft.UI.Text.FontWeights.Normal,
             Foreground = (Brush)Application.Current.Resources[isCurrent ? "InkBrush" : "GraphiteBrush"],
             TextTrimming = TextTrimming.CharacterEllipsis,
             VerticalAlignment = VerticalAlignment.Center,
-        });
-        AutomationProperties.SetName(panel, $"Open sheet {index + 1}: {(string.IsNullOrWhiteSpace(title) ? "untitled" : title)}");
-        return panel;
+        };
+        Grid.SetColumn(titleBlock, 1);
+        row.Children.Add(titleBlock);
+
+        // Always-visible delete with a full-height touch target.
+        var delete = new TextBlock
+        {
+            Text = "×",
+            FontFamily = mono,
+            FontSize = 16,
+            Foreground = (Brush)Application.Current.Resources["GraphiteBrush"],
+            Padding = new Thickness(22, 8, 22, 8),
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        AutomationProperties.SetName(delete, $"Delete sheet {index + 1}: {shownTitle}");
+        Grid.SetColumn(delete, 2);
+        row.Children.Add(delete);
+
+        delete.Tapped += (_, e) =>
+        {
+            e.Handled = true;
+            DeleteFromIndex(index);
+        };
+
+        AutomationProperties.SetName(row, $"Open sheet {index + 1}: {shownTitle}");
+        return row;
     }
 
     /// <summary>Live-updates the current sheet's rail title while the user types it.</summary>
