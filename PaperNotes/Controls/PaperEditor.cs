@@ -34,6 +34,9 @@ public sealed partial class PaperEditor : Grid
 
     public event EventHandler? LinesChanged;
 
+    /// <summary>Raised when unified (mobile) sheet editing starts/ends; chrome steps aside while writing.</summary>
+    public event Action<bool>? SheetEditingChanged;
+
     public PaperEditor()
     {
         _lineBox = (double)Application.Current.Resources["LineBoxHeight"];
@@ -142,6 +145,7 @@ public sealed partial class PaperEditor : Grid
 
         lines ??= GetLines();
         _editingSheet = true;
+        SheetEditingChanged?.Invoke(true);
         _suppressChange = true;
         _sheetBox.Text = string.Join("\n", lines);
         _suppressChange = false;
@@ -206,6 +210,7 @@ public sealed partial class PaperEditor : Grid
         }
 
         _editingSheet = false;
+        SheetEditingChanged?.Invoke(false);
         SetLines(ParseSheet(_sheetBox.Text));
         LinesChanged?.Invoke(this, EventArgs.Empty);
 
@@ -267,6 +272,7 @@ public sealed partial class PaperEditor : Grid
             // External content change (sheet swap) while the pen is up on
             // this sheet: leave edit mode without re-committing stale text.
             _editingSheet = false;
+            SheetEditingChanged?.Invoke(false);
             _sheetBox.Visibility = Visibility.Collapsed;
             _scroller.Visibility = Visibility.Visible;
             _rules.ScrollOffset = _scroller.VerticalOffset;

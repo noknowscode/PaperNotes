@@ -36,7 +36,7 @@
   <!-- Quiet text controls in the titlebar strip: graphite, ink on hover -->
   <Style x:Key="SheetControlTextStyle" TargetType="TextBlock">
     <Setter Property="FontFamily" Value="{StaticResource MonoFont}" />
-    <Setter Property="FontSize" Value="10" />
+    <Setter Property="FontSize" Value="11" />
     <Setter Property="FontWeight" Value="Medium" />
     <Setter Property="CharacterSpacing" Value="160" />
     <Setter Property="Foreground" Value="{StaticResource GraphiteBrush}" />

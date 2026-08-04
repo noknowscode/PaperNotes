@@ -155,6 +155,60 @@
       </Grid>
     </Grid>
 
+    <!-- The pen tray (mobile): a paper object floating in thumb reach.
+         Hard 3px stack offset behind it - paper on paper, no soft shadow. -->
+    <Grid x:Name="ActionBar"
+          VerticalAlignment="Bottom"
+          HorizontalAlignment="Center"
+          Margin="0,0,0,20"
+          Visibility="Collapsed">
+      <Border Background="{StaticResource FaintBrush}" Margin="3,3,-3,-3" />
+      <Border Background="{StaticResource PaperBrush}"
+              BorderBrush="{StaticResource InkBrush}"
+              BorderThickness="1">
+        <StackPanel Orientation="Horizontal">
+          <StackPanel x:Name="BarIndexButton"
+                      Orientation="Horizontal"
+                      Spacing="8"
+                      Padding="20,14"
+                      Background="Transparent"
+                      AutomationProperties.Name="Show index">
+            <TextBlock Text="INDEX"
+                       FontFamily="{StaticResource MonoFont}"
+                       FontSize="12"
+                       FontWeight="Medium"
+                       CharacterSpacing="160"
+                       Foreground="{StaticResource InkBrush}" />
+            <TextBlock Text="{x:Bind ViewModel.PagerText, Mode=OneWay}"
+                       FontFamily="{StaticResource MonoFont}"
+                       FontSize="12"
+                       CharacterSpacing="100"
+                       Foreground="{StaticResource GraphiteBrush}" />
+          </StackPanel>
+          <Border Width="1" Background="{StaticResource FaintBrush}" Margin="0,10" />
+          <TextBlock x:Name="BarNewButton"
+                     Text="NEW"
+                     Padding="20,14"
+                     FontFamily="{StaticResource MonoFont}"
+                     FontSize="12"
+                     FontWeight="Medium"
+                     CharacterSpacing="160"
+                     Foreground="{StaticResource InkBrush}"
+                     AutomationProperties.Name="New sheet" />
+          <Border Width="1" Background="{StaticResource FaintBrush}" Margin="0,10" />
+          <TextBlock x:Name="BarDiscardButton"
+                     Text="DISCARD"
+                     Padding="20,14"
+                     FontFamily="{StaticResource MonoFont}"
+                     FontSize="12"
+                     FontWeight="Medium"
+                     CharacterSpacing="160"
+                     Foreground="{StaticResource RedBrush}"
+                     AutomationProperties.Name="Discard sheet" />
+        </StackPanel>
+      </Border>
+    </Grid>
+
     <!-- Paper grain over the whole page; never intercepts input -->
     <controls:GrainOverlay />
   </Grid>

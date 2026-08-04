@@ -37,10 +37,12 @@ public sealed partial class NotePage : Page
     {
         if (OperatingSystem.IsAndroid() || OperatingSystem.IsIOS())
         {
-            // Mobile keeps the XAML defaults (large light title, no rail) and
-            // gets the sheet controls plus the INDEX toggle instead.
-            SheetControls.Visibility = Visibility.Visible;
-            IndexButton.Visibility = Visibility.Visible;
+            // Mobile keeps the XAML defaults (large light title, no rail);
+            // actions live in the floating pen tray, in thumb reach. The
+            // header stays identity + status only.
+            ActionBar.Visibility = Visibility.Visible;
+            Editor.SheetEditingChanged += editing =>
+                ActionBar.Visibility = editing ? Visibility.Collapsed : Visibility.Visible;
             return;
         }
 
@@ -56,6 +58,10 @@ public sealed partial class NotePage : Page
         // Page load-in: the sheet was already there, it just settles into view.
         // Restore completes inside this window, so it reads as the entrance.
         QuietMotion.PlayEntrance(Content, riseFrom: 8, TimeSpan.FromMilliseconds(850));
+        if (ActionBar.Visibility == Visibility.Visible)
+        {
+            QuietMotion.PlayEntrance(ActionBar, riseFrom: 8, TimeSpan.FromMilliseconds(850));
+        }
 
         var note = await ViewModel.LoadAsync();
         if (note is not null)
@@ -238,6 +244,11 @@ public sealed partial class NotePage : Page
 
     private void WireSheetControls()
     {
+        // The pen tray (mobile floating bar) drives the same operations.
+        BarIndexButton.Tapped += (_, _) => ToggleMobileIndex();
+        BarNewButton.Tapped += (_, _) => RunSheetOp(ViewModel.NewNote, exitDx: -24, enterDx: 24);
+        BarDiscardButton.Tapped += (_, _) => RunSheetOp(ViewModel.DiscardNote, exitDy: 18, enterDy: 8);
+
         WireControl(IndexButton, ToggleMobileIndex);
         WireControl(PrevButton, () => RunSheetOp(() => ViewModel.SwapNote(forward: false), exitDx: 24, enterDx: -24));
         WireControl(NextButton, () => RunSheetOp(() => ViewModel.SwapNote(forward: true), exitDx: -24, enterDx: 24));
