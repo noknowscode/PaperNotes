@@ -78,15 +78,20 @@ public sealed partial class PaperEditor : Grid
 
         if (UnifiedEditing)
         {
+            // The sheet font's NATURAL line box is the 28px ruled grid with a
+            // low baseline, so native IME editing rides the rules directly.
             _sheetBox = new TextBox
             {
                 Style = (Style)Application.Current.Resources["PaperTextBoxStyle"],
+                FontFamily = (FontFamily)Application.Current.Resources["SheetMonoFont"],
                 FontSize = (double)Application.Current.Resources["BodyFontSize"],
                 TextWrapping = TextWrapping.Wrap,
                 AcceptsReturn = true,
                 IsSpellCheckEnabled = false,
                 Visibility = Visibility.Collapsed,
-                Padding = new Thickness(InnerPadding),
+                Padding = new Thickness(
+                    (double)Application.Current.Resources["GutterWidth"],
+                    InnerPadding, InnerPadding, InnerPadding),
             };
             AutomationProperties.SetName(_sheetBox, "Note");
             _sheetBox.LostFocus += (_, _) => CommitSheetEdit();
@@ -142,11 +147,55 @@ public sealed partial class PaperEditor : Grid
         _suppressChange = false;
 
         _scroller.Visibility = Visibility.Collapsed;
-        _rules.ShowRules = false;
+        _rules.ScrollOffset = 0;
         _sheetBox.Visibility = Visibility.Visible;
         _sheetBox.Focus(FocusState.Programmatic);
         _sheetBox.SelectionStart = Math.Clamp(offset, 0, _sheetBox.Text.Length);
         _sheetBox.SelectionLength = 0;
+        WireSheetScroll();
+    }
+
+    private bool _sheetScrollWired;
+
+    /// <summary>The edit box scrolls internally; the rules ride its offset.</summary>
+    private void WireSheetScroll()
+    {
+        if (_sheetScrollWired || _sheetBox is null)
+        {
+            return;
+        }
+
+        static ScrollViewer? FirstScrollViewer(DependencyObject node)
+        {
+            var count = VisualTreeHelper.GetChildrenCount(node);
+            for (var i = 0; i < count; i++)
+            {
+                var child = VisualTreeHelper.GetChild(node, i);
+                if (child is ScrollViewer sv)
+                {
+                    return sv;
+                }
+
+                if (FirstScrollViewer(child) is { } nested)
+                {
+                    return nested;
+                }
+            }
+
+            return null;
+        }
+
+        if (FirstScrollViewer(_sheetBox) is { } inner)
+        {
+            inner.ViewChanged += (_, _) =>
+            {
+                if (_editingSheet)
+                {
+                    _rules.ScrollOffset = inner.VerticalOffset;
+                }
+            };
+            _sheetScrollWired = true;
+        }
     }
 
     private void CommitSheetEdit()
@@ -160,9 +209,14 @@ public sealed partial class PaperEditor : Grid
         SetLines(ParseSheet(_sheetBox.Text));
         LinesChanged?.Invoke(this, EventArgs.Empty);
 
+        // Take focus ourselves before the box collapses, or it falls into the
+        // title TextBox and pops the keyboard straight back up.
+        IsTabStop = true;
+        Focus(FocusState.Programmatic);
+
         _sheetBox.Visibility = Visibility.Collapsed;
         _scroller.Visibility = Visibility.Visible;
-        _rules.ShowRules = true;
+        _rules.ScrollOffset = _scroller.VerticalOffset;
     }
 
     private static IReadOnlyList<string> ParseSheet(string text) =>
@@ -215,7 +269,7 @@ public sealed partial class PaperEditor : Grid
             _editingSheet = false;
             _sheetBox.Visibility = Visibility.Collapsed;
             _scroller.Visibility = Visibility.Visible;
-            _rules.ShowRules = true;
+            _rules.ScrollOffset = _scroller.VerticalOffset;
         }
 
         _lastRow = -1; // a fresh sheet has no "last place"

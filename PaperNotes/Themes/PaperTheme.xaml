@@ -20,6 +20,10 @@
   <!-- Variable font files; .manifest beside each maps weights to static
        instances on Skia/iOS (spec weights 420/750 snap to 500/700 statics). -->
   <FontFamily x:Key="MonoFont">ms-appx:///Assets/Fonts/MartianMono-VF.ttf#Martian Mono</FontFamily>
+  <!-- Same face, vertical metrics tuned so the NATURAL line box is the 28px
+       ruled grid with a low baseline: the mobile sheet editor rides the rules
+       without any line-height intervention (caret and IME stay native). -->
+  <FontFamily x:Key="SheetMonoFont">ms-appx:///Assets/Fonts/MartianMono-Sheet.ttf#Martian Mono Sheet</FontFamily>
   <FontFamily x:Key="SerifFont">ms-appx:///Assets/Fonts/Newsreader-Italic-VF.ttf#Newsreader</FontFamily>
 
   <!-- The ruled grid unit: one line box. 28 locked from the measurement
