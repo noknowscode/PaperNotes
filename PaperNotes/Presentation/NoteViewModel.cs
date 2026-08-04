@@ -144,5 +144,23 @@ public sealed class NoteViewModel(INoteStore store, DispatcherQueue dispatcher)
         }
     }
 
+    /// <summary>
+    /// Window close can land inside the debounce window; cancelling the timer
+    /// there would drop the last edit. Cancel, then write once, synchronously
+    /// — a tiny local file on the way out.
+    /// </summary>
+    public void FlushPendingSave()
+    {
+        _debouncer.Dispose();
+        try
+        {
+            store.SaveAsync(new Notebook([.. _notes], _currentIndex)).GetAwaiter().GetResult();
+        }
+        catch (Exception)
+        {
+            // Closing; the status line is gone and the next launch restores.
+        }
+    }
+
     public void Dispose() => _debouncer.Dispose();
 }

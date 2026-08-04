@@ -33,6 +33,7 @@ public partial class App : Application
         var viewModel = new NoteViewModel(store, MainWindow.DispatcherQueue);
         var page = new NotePage(viewModel);
         MainWindow.Content = page;
+        MainWindow.Closed += (_, _) => viewModel.FlushPendingSave();
 
         if (isWidget)
         {

@@ -207,11 +207,6 @@ public sealed partial class LineRow : Grid
         }
     }
 
-    public int CaretIndex => LogicalCaret;
-
-    /// <summary>Marks a freshly inserted row; the motion pass plays its settle animation.</summary>
-    public bool IsNew { get; set; }
-
     public void FocusAt(int caretIndex)
     {
         EnterEdit();

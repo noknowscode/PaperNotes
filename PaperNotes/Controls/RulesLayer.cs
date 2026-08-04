@@ -10,17 +10,23 @@ namespace PaperNotes.Controls;
 /// </summary>
 public sealed partial class RulesLayer : SKCanvasElement
 {
-    private readonly SKPaint _rulePaint = new()
-    {
-        Color = new SKColor(0xD4, 0xD2, 0xC7), // Faint
-        StrokeWidth = 1,
-        IsAntialias = false, // crisp hairlines on the pixel grid
-        Style = SKPaintStyle.Stroke,
-    };
+    private readonly SKPaint _rulePaint;
 
     private double _lineBoxHeight = 28;
     private double _scrollOffset;
     private double _topPadding;
+
+    public RulesLayer()
+    {
+        var faint = (Windows.UI.Color)Application.Current.Resources["FaintColor"];
+        _rulePaint = new SKPaint
+        {
+            Color = new SKColor(faint.R, faint.G, faint.B),
+            StrokeWidth = 1,
+            IsAntialias = false, // crisp hairlines on the pixel grid
+            Style = SKPaintStyle.Stroke,
+        };
+    }
 
     public double LineBoxHeight
     {

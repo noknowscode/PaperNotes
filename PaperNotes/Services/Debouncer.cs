@@ -13,8 +13,11 @@ public sealed class Debouncer(TimeSpan delay) : IDisposable
 
     public void Signal(Func<CancellationToken, Task> callback)
     {
+        // Cancel but do not dispose: a callback already past its delay may
+        // still hold this token mid-save, and disposal there turns a benign
+        // supersede into an ObjectDisposedException. GC finalizes timer-free
+        // sources without help.
         _cts?.Cancel();
-        _cts?.Dispose();
         var cts = new CancellationTokenSource();
         _cts = cts;
 
