@@ -22,7 +22,10 @@ public sealed partial class LineRow : Grid
     // box starts with an invisible zero-width sentinel. Deleting it IS the
     // "backspace at line start" signal, detected in TextChanged.
     private const char Sentinel = (char)0x200B; // zero-width space
-    private static readonly bool UseSentinel = OperatingSystem.IsAndroid() || OperatingSystem.IsIOS();
+    // DISABLED: the SelectionChanged guard fires during IME batch edits and
+    // scrambles commit order (verified on Pixel 8 — text landed reversed).
+    // Mobile line merge needs an IME-aware approach, not key/selection hacks.
+    private static readonly bool UseSentinel = false;
     private static int SentinelLength => UseSentinel ? 1 : 0;
 
     private static string ToBoxText(string text) => UseSentinel ? Sentinel + text : text;
@@ -49,7 +52,7 @@ public sealed partial class LineRow : Grid
     public event Action<LineRow>? MergeWithNextRequested;
     public event Action<LineRow, int, bool>? MoveFocusRequested; // column, moveDown
 
-    public LineRow(double lineBoxHeight)
+    public LineRow(double lineBoxHeight, bool interactive = true)
     {
         _lineBox = lineBoxHeight;
         _bodySize = (double)Application.Current.Resources["BodyFontSize"];
@@ -132,7 +135,16 @@ public sealed partial class LineRow : Grid
             ExitEdit();
         };
 
-        PointerPressed += OnRowPressed;
+        if (interactive)
+        {
+            PointerPressed += OnRowPressed;
+        }
+        else
+        {
+            // Unified (mobile) mode: rows are display-only; taps fall through
+            // to the editor, which opens the whole-sheet edit box.
+            IsHitTestVisible = false;
+        }
 
         Children.Add(_number);
         Children.Add(_display);

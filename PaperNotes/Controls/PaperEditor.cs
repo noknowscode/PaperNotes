@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 
 namespace PaperNotes.Controls;
 
@@ -12,12 +13,21 @@ public sealed partial class PaperEditor : Grid
 {
     private const double InnerPadding = 20;
 
+    // Touch targets edit the whole sheet as ONE native multiline TextBox:
+    // Enter, backspace, merges, and caret-into-view all belong to the IME.
+    // Per-row key handling is desktop-only — soft keyboards edit through the
+    // IME and never deliver the key events the row editor depends on
+    // (verified on Pixel 8; see HANDOFF).
+    private static readonly bool UnifiedEditing = OperatingSystem.IsAndroid() || OperatingSystem.IsIOS();
+
     private readonly RulesLayer _rules;
     private readonly ScrollViewer _scroller;
     private readonly StackPanel _panel;
     private readonly List<LineRow> _rows = [];
     private readonly double _lineBox;
+    private readonly TextBox? _sheetBox;
     private bool _suppressChange;
+    private bool _editingSheet;
     private int _lastRow = -1; // last edit position: tap-anywhere resumes here
     private int _lastCaret;
     private LineRow? _focusedRow;
@@ -66,14 +76,148 @@ public sealed partial class PaperEditor : Grid
         Children.Add(_rules);
         Children.Add(_scroller);
 
+        if (UnifiedEditing)
+        {
+            _sheetBox = new TextBox
+            {
+                Style = (Style)Application.Current.Resources["PaperTextBoxStyle"],
+                FontSize = (double)Application.Current.Resources["BodyFontSize"],
+                TextWrapping = TextWrapping.Wrap,
+                AcceptsReturn = true,
+                IsSpellCheckEnabled = false,
+                Visibility = Visibility.Collapsed,
+                Padding = new Thickness(InnerPadding),
+            };
+            AutomationProperties.SetName(_sheetBox, "Note");
+            _sheetBox.LostFocus += (_, _) => CommitSheetEdit();
+            // No per-keystroke managed handling here: reading the box's Text
+            // inside TextChanged races Uno's native↔managed sync during IME
+            // composition and reorders rapid input (verified on Pixel 8).
+            // The sheet commits once, when the pen goes down.
+            Children.Add(_sheetBox);
+
+            // The soft keyboard going away means the pen is down: file the
+            // sheet. (A window-resize heuristic is unreliable here — Uno can
+            // absorb the keyboard via visible-bounds padding instead of a
+            // resize, verified on Pixel 8.)
+            Loaded += (_, _) =>
+            {
+                try
+                {
+                    var pane = Windows.UI.ViewManagement.InputPane.GetForCurrentView();
+                    pane.Hiding += (_, _) => DispatcherQueue.TryEnqueue(CommitSheetEdit);
+                }
+                catch (Exception)
+                {
+                    // No input pane on this target; LostFocus still commits.
+                }
+            };
+        }
+
         // Paper behavior: a tap below the last line writes on the next free rule.
         _scroller.PointerPressed += OnBackgroundPressed;
 
         SetLines([string.Empty]);
     }
 
+    // ---- Unified sheet editing (mobile) --------------------------------------
+
+    private void EnterSheetEdit(Windows.Foundation.Point readModePoint)
+    {
+        var lines = GetLines();
+        EnterSheetEditAt(OffsetFromReadPoint(readModePoint, lines), lines);
+    }
+
+    private void EnterSheetEditAt(int offset, IReadOnlyList<string>? lines = null)
+    {
+        if (_sheetBox is null || _editingSheet)
+        {
+            return;
+        }
+
+        lines ??= GetLines();
+        _editingSheet = true;
+        _suppressChange = true;
+        _sheetBox.Text = string.Join("\n", lines);
+        _suppressChange = false;
+
+        _scroller.Visibility = Visibility.Collapsed;
+        _rules.ShowRules = false;
+        _sheetBox.Visibility = Visibility.Visible;
+        _sheetBox.Focus(FocusState.Programmatic);
+        _sheetBox.SelectionStart = Math.Clamp(offset, 0, _sheetBox.Text.Length);
+        _sheetBox.SelectionLength = 0;
+    }
+
+    private void CommitSheetEdit()
+    {
+        if (_sheetBox is null || !_editingSheet)
+        {
+            return;
+        }
+
+        _editingSheet = false;
+        SetLines(ParseSheet(_sheetBox.Text));
+        LinesChanged?.Invoke(this, EventArgs.Empty);
+
+        _sheetBox.Visibility = Visibility.Collapsed;
+        _scroller.Visibility = Visibility.Visible;
+        _rules.ShowRules = true;
+    }
+
+    private static IReadOnlyList<string> ParseSheet(string text) =>
+        text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+
+    /// <summary>Maps a tap on the ruled read layout to an offset in the joined sheet text.</summary>
+    private int OffsetFromReadPoint(Windows.Foundation.Point p, IReadOnlyList<string> lines)
+    {
+        var gutter = (double)Application.Current.Resources["GutterWidth"];
+        var y = p.Y + _scroller.VerticalOffset - InnerPadding;
+        var line = Math.Clamp((int)(y / _lineBox), 0, lines.Count - 1);
+
+        EnsureCharWidth();
+        var column = Math.Clamp((int)Math.Round((p.X - gutter) / _charWidth), 0, lines[line].Length);
+
+        var offset = column;
+        for (var i = 0; i < line; i++)
+        {
+            offset += lines[i].Length + 1; // +1 for the newline
+        }
+
+        return offset;
+    }
+
+    private static double _charWidth;
+
+    private void EnsureCharWidth()
+    {
+        if (_charWidth > 0)
+        {
+            return;
+        }
+
+        var probe = new TextBlock
+        {
+            FontFamily = (FontFamily)Application.Current.Resources["MonoFont"],
+            FontSize = (double)Application.Current.Resources["BodyFontSize"],
+            Text = "0000000000",
+        };
+        probe.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+        _charWidth = probe.DesiredSize.Width / 10;
+    }
+
     public void SetLines(IReadOnlyList<string> lines)
     {
+        if (_editingSheet && _sheetBox is not null)
+        {
+            // External content change (sheet swap) while the pen is up on
+            // this sheet: leave edit mode without re-committing stale text.
+            _editingSheet = false;
+            _sheetBox.Visibility = Visibility.Collapsed;
+            _scroller.Visibility = Visibility.Visible;
+            _rules.ShowRules = true;
+        }
+
         _lastRow = -1; // a fresh sheet has no "last place"
         _suppressChange = true;
         _panel.Children.Clear();
@@ -89,15 +233,28 @@ public sealed partial class PaperEditor : Grid
         _suppressChange = false;
     }
 
-    public IReadOnlyList<string> GetLines() => [.. _rows.Select(r => r.Text)];
+    public IReadOnlyList<string> GetLines() =>
+        _editingSheet && _sheetBox is not null
+            ? ParseSheet(_sheetBox.Text)
+            : [.. _rows.Select(r => r.Text)];
 
-    public void FocusFirstLine() => _rows[0].FocusAt(0);
+    public void FocusFirstLine()
+    {
+        if (UnifiedEditing)
+        {
+            EnterSheetEditAt(0);
+        }
+        else
+        {
+            _rows[0].FocusAt(0);
+        }
+    }
 
     private LineRow AppendRow(string text) => InsertRow(_rows.Count, text);
 
     private LineRow InsertRow(int index, string text)
     {
-        var row = new LineRow(_lineBox) { Text = text };
+        var row = new LineRow(_lineBox, interactive: !UnifiedEditing) { Text = text };
         row.TextEdited += OnRowEdited;
         row.Focused += r =>
         {
@@ -246,6 +403,14 @@ public sealed partial class PaperEditor : Grid
 
     private void OnBackgroundPressed(object sender, PointerRoutedEventArgs e)
     {
+        if (UnifiedEditing)
+        {
+            // Any tap on the read-mode sheet picks up the pen right there.
+            EnterSheetEdit(e.GetCurrentPoint(_scroller).Position);
+            e.Handled = true;
+            return;
+        }
+
         var position = e.GetCurrentPoint(_panel).Position;
         var panelBottom = _panel.ActualHeight - _panel.Padding.Bottom;
         if (position.Y > panelBottom || e.OriginalSource == _scroller)
