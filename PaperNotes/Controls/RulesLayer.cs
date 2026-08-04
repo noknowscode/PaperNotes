@@ -48,21 +48,13 @@ public sealed partial class RulesLayer : SKCanvasElement
         set { _topPadding = value; Invalidate(); }
     }
 
-    /// <summary>Mobile edit mode lifts the rules while the sheet is being written on.</summary>
-    public bool ShowRules
-    {
-        get => _showRules;
-        set { _showRules = value; Invalidate(); }
-    }
-
-    private bool _showRules = true;
 
     protected override void RenderOverride(SKCanvas canvas, Windows.Foundation.Size area)
     {
         var height = (float)area.Height;
         var width = (float)area.Width;
         var box = (float)_lineBoxHeight;
-        if (box <= 0 || !_showRules)
+        if (box <= 0)
         {
             return;
         }

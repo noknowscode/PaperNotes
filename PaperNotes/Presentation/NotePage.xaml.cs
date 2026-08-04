@@ -429,7 +429,6 @@ public sealed partial class NotePage : Page
         };
         BarDiscardButton.Tapped += (_, _) => RunSheetOp(ViewModel.DiscardNote, exitDy: 18, enterDy: 8);
 
-        WireControl(IndexButton, ToggleMobileIndex);
         WireControl(PrevButton, () => RunSheetOp(() => ViewModel.SwapNote(forward: false), exitDx: 24, enterDx: -24));
         WireControl(NextButton, () => RunSheetOp(() => ViewModel.SwapNote(forward: true), exitDx: -24, enterDx: 24));
         WireControl(NewButton, () => RunSheetOp(ViewModel.NewNote, exitDx: -24, enterDx: 24));

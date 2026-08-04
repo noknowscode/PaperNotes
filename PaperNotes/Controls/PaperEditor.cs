@@ -233,9 +233,7 @@ public sealed partial class PaperEditor : Grid
         var gutter = (double)Application.Current.Resources["GutterWidth"];
         var y = p.Y + _scroller.VerticalOffset - InnerPadding;
         var line = Math.Clamp((int)(y / _lineBox), 0, lines.Count - 1);
-
-        EnsureCharWidth();
-        var column = Math.Clamp((int)Math.Round((p.X - gutter) / _charWidth), 0, lines[line].Length);
+        var column = Math.Clamp((int)Math.Round((p.X - gutter) / FontMetrics.CharWidth), 0, lines[line].Length);
 
         var offset = column;
         for (var i = 0; i < line; i++)
@@ -246,24 +244,6 @@ public sealed partial class PaperEditor : Grid
         return offset;
     }
 
-    private static double _charWidth;
-
-    private void EnsureCharWidth()
-    {
-        if (_charWidth > 0)
-        {
-            return;
-        }
-
-        var probe = new TextBlock
-        {
-            FontFamily = (FontFamily)Application.Current.Resources["MonoFont"],
-            FontSize = (double)Application.Current.Resources["BodyFontSize"],
-            Text = "0000000000",
-        };
-        probe.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
-        _charWidth = probe.DesiredSize.Width / 10;
-    }
 
     public void SetLines(IReadOnlyList<string> lines)
     {

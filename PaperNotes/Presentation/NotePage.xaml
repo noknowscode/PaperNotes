@@ -40,10 +40,6 @@
                       Spacing="14"
                       Margin="0,0,24,0"
                       Visibility="Collapsed">
-            <TextBlock x:Name="IndexButton" Text="INDEX"
-                       Style="{StaticResource SheetControlTextStyle}"
-                       Visibility="Collapsed"
-                       AutomationProperties.Name="Show index" />
             <TextBlock x:Name="PrevButton" Text="‹"
                        Style="{StaticResource SheetControlTextStyle}"
                        AutomationProperties.Name="Previous sheet" />
