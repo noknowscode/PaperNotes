@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<script type="application/json" id="cowork-artifact-meta">
+{
+  "name": "Paper Notes",
+  "schemaVersion": 1,
+  "description": "Paper — a minimal note-taking app using the fig. 00 code-editor structure: paper ground, Martian Mono, numbered-line gutter, autosave with a red-italic status line. Single self-contained HTML file.",
+  "mcpTools": [],
+  "mcpServerNames": []
+}
+</script>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Paper — a note in code</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Martian+Mono:wght@100..800&family=Newsreader:ital,opsz,wght@0,6..72,300..600;1,6..72,300..600&display=swap" rel="stylesheet">
+<style>
+/* ============================================================
+   PAPER
+   The editor from fig. 00, made writable.
+     machine voice → Martian Mono
+     human voice   → Newsreader italic (the red hand)
+   ============================================================ */
+:root{
+  --paper:   #F1F0EB;
+  --paper-2: #EBEAE2;
+  --ink:     #1C1B16;
+  --graphite:#77756A;
+  --faint:   #D4D2C7;
+  --red:     #A8402F;
+  --mono: "Martian Mono", ui-monospace, monospace;
+  --serif: "Newsreader", Georgia, serif;
+  --lh: 26px;                 /* fixed line box — gutter, rules & text all agree */
+  --gutter: 3.4ch;
+  --pad: clamp(1.25rem, 5vw, 3.5rem);
+}
+*{ margin:0; padding:0; box-sizing:border-box; }
+html,body{ height:100%; }
+body{
+  background:var(--paper);
+  color:var(--ink);
+  font-family:var(--mono);
+  font-weight:380;
+  font-size:15px;
+  line-height:1.7;
+  -webkit-font-smoothing:antialiased;
+  display:flex; flex-direction:column;
+  min-height:100%;
+}
+.sheet{
+  width:100%;
+  max-width:920px;
+  margin:0 auto;
+  padding:0 var(--pad);
+  flex:1;
+  display:flex; flex-direction:column;
+}
+/* ---------- syntax notation (header line) ---------- */
+.k   { font-weight:750; }
+.lit { font-weight:340; letter-spacing:.14em; }
+.op  { font-weight:160; }
+.p   { color:var(--graphite); font-weight:240; }
+/* ---------- masthead ---------- */
+header.masthead{ padding:clamp(2rem,6vh,3.5rem) 0 0; }
+.eyebrow{
+  display:flex; justify-content:space-between; gap:1rem;
+  font-size:.68rem; letter-spacing:.22em; text-transform:uppercase;
+  color:var(--graphite); font-weight:420;
+  border-bottom:1px solid var(--ink);
+  padding-bottom:.8rem;
+}
+.title-line{
+  display:flex; align-items:baseline; gap:.6ch; flex-wrap:wrap;
+  font-family:var(--mono);
+  font-weight:300;
+  font-size:clamp(1.3rem,4.4vw,2.1rem);
+  letter-spacing:-.01em;
+  padding:clamp(1.4rem,4vh,2.4rem) 0 1.3rem;
+}
+#title{
+  font:inherit; color:var(--ink);
+  background:transparent; border:none; outline:none;
+  border-bottom:1px solid var(--faint);
+  padding:0 .2ch .1rem; min-width:6ch; flex:1 1 12ch;
+  letter-spacing:.06em; font-weight:420; font-size:.86em;
+}
+#title:focus{ border-bottom-color:var(--red); }
+#title::placeholder{ color:var(--faint); }
+/* ---------- toolbar ---------- */
+.toolbar{
+  display:flex; align-items:center; justify-content:space-between;
+  gap:1rem; flex-wrap:wrap;
+  padding-bottom:1rem;
+}
+.status{
+  font-family:var(--serif); font-style:italic;
+  color:var(--red); font-size:1rem; line-height:1.4;
+}
+.status::before{ content:"— "; }
+.tools{ display:flex; gap:.5rem; }
+button{
+  font-family:var(--mono);
+  font-size:.62rem; letter-spacing:.2em; text-transform:uppercase;
+  font-weight:520;
+  color:var(--ink); background:transparent;
+  border:1px solid var(--ink);
+  padding:.55rem .9rem; cursor:pointer;
+  transition:background .15s ease, color .15s ease;
+}
+button:hover{ background:var(--ink); color:var(--paper); }
+button:focus-visible{ outline:1px solid var(--red); outline-offset:3px; }
+/* ---------- editor ---------- */
+.editor{
+  border:1px solid var(--ink);
+  background:var(--paper);
+  display:flex;
+  flex:1;
+  min-height:340px;
+  overflow:hidden;
+  margin-bottom:clamp(1.5rem,4vh,2.5rem);
+}
+.gutter{
+  flex:0 0 auto;
+  width:var(--gutter);
+  padding:16px 0;
+  border-right:1px solid var(--faint);
+  background:var(--paper-2);
+  overflow:hidden;
+  user-select:none;
+}
+.gutter-inner{ will-change:transform; }
+.gnum{
+  font-size:.62rem;
+  letter-spacing:.06em;
+  color:var(--graphite);
+  text-align:right;
+  padding-right:.9ch;
+  display:flex; align-items:flex-start; justify-content:flex-end;
+  padding-top:calc((var(--lh) - .62rem) / 2 - 2px);
+}
+#paper{
+  flex:1;
+  resize:none; border:none; outline:none;
+  background:
+    repeating-linear-gradient(
+      to bottom,
+      transparent 0,
+      transparent calc(var(--lh) - 1px),
+      var(--faint) calc(var(--lh) - 1px),
+      var(--faint) var(--lh)
+    );
+  background-attachment:local;
+  color:var(--ink);
+  font-family:var(--mono);
+  font-size:15px;
+  font-weight:400;
+  line-height:var(--lh);
+  padding:16px 18px;
+  white-space:pre-wrap;
+  overflow-wrap:break-word;
+  overflow-y:auto;
+  caret-color:var(--red);
+  tab-size:2;
+}
+#paper::placeholder{ color:var(--graphite); opacity:.6; }
+#paper:focus{ background-color:transparent; }
+/* mirror used only to measure wrapped line heights */
+#mirror{
+  position:absolute; top:0; left:-9999px;
+  visibility:hidden; pointer-events:none;
+  font-family:var(--mono); font-size:15px; font-weight:400;
+  line-height:var(--lh);
+  white-space:pre-wrap; overflow-wrap:break-word;
+  padding:0; border:none;
+}
+/* ---------- footer ---------- */
+footer.colophon{
+  border-top:1px solid var(--ink);
+  padding:1.4rem 0 2.4rem;
+  display:flex; justify-content:space-between; gap:1.5rem; flex-wrap:wrap;
+}
+.colophon p{
+  font-family:var(--serif); font-style:italic;
+  font-size:.9rem; color:var(--graphite); max-width:44em;
+}
+.colophon .mark{
+  font-size:.66rem; letter-spacing:.22em; text-transform:uppercase;
+  color:var(--graphite); white-space:nowrap;
+}
+</style>
+</head>
+<body>
+<div class="sheet">
+  <header class="masthead">
+    <div class="eyebrow">
+      <span>Paper · Notebook</span>
+      <span id="meta">0 lines · 0 chars</span>
+    </div>
+    <div class="title-line">
+      <span class="k">const</span>
+      <input id="title" type="text" placeholder="untitled" aria-label="Note title" spellcheck="false">
+      <span class="op">=</span><span class="p">{</span>
+    </div>
+  </header>
+
+  <div class="toolbar">
+    <span class="status" id="status">new sheet</span>
+    <div class="tools">
+      <button id="copyBtn" type="button">Copy</button>
+      <button id="clearBtn" type="button">Clear</button>
+    </div>
+  </div>
+
+  <div class="editor" id="editor">
+    <div class="gutter" id="gutter"><div class="gutter-inner" id="gutterInner"></div></div>
+    <textarea id="paper" spellcheck="true" placeholder="start typing…  every line is numbered, the way source is." aria-label="Note body"></textarea>
+  </div>
+
+  <div id="mirror" aria-hidden="true"></div>
+
+  <footer class="colophon">
+    <p>Set in Martian Mono and Newsreader. The gutter numbers your lines like source; the red hand in the margin keeps your notes. Saved to this browser as you type.</p>
+    <span class="mark">Paper · MMXXVI</span>
+  </footer>
+</div>
+
+<script>
+(function(){
+  var ta       = document.getElementById("paper");
+  var gutter   = document.getElementById("gutter");
+  var gInner   = document.getElementById("gutterInner");
+  var mirror   = document.getElementById("mirror");
+  var title    = document.getElementById("title");
+  var status   = document.getElementById("status");
+  var meta     = document.getElementById("meta");
+  var editor   = document.getElementById("editor");
+  var KEY = "paper.note.v1";
+
+  /* ---- storage, guarded (falls back to memory if blocked) ---- */
+  var mem = {};
+  var store = {
+    get: function(k){ try { return localStorage.getItem(k); } catch(e){ return mem[k] || null; } },
+    set: function(k,v){ try { localStorage.setItem(k,v); } catch(e){ mem[k]=v; } }
+  };
+
+  /* ---- restore ---- */
+  (function restore(){
+    var raw = store.get(KEY);
+    if (raw){
+      try {
+        var d = JSON.parse(raw);
+        title.value = d.title || "";
+        ta.value = d.body || "";
+      } catch(e){}
+    }
+  })();
+
+  /* ---- gutter: one number per logical line, sized to its wrapped height ---- */
+  function syncMirrorWidth(){
+    var cs = getComputedStyle(ta);
+    var w = ta.clientWidth
+          - parseFloat(cs.paddingLeft)
+          - parseFloat(cs.paddingRight);
+    mirror.style.width = w + "px";
+  }
+  function renderGutter(){
+    var lines = ta.value.split("\n");
+    var html = "";
+    for (var i = 0; i < lines.length; i++){
+      mirror.textContent = lines[i].length ? lines[i] : " ";
+      var h = mirror.offsetHeight;               // wrapped height of this line
+      html += '<div class="gnum" style="height:' + h + 'px">' + (i + 1) + '</div>';
+    }
+    gInner.innerHTML = html;
+    gInner.style.transform = "translateY(" + (-ta.scrollTop) + "px)";
+  }
+
+  function updateMeta(){
+    var v = ta.value;
+    var lines = v.length ? v.split("\n").length : 0;
+    meta.textContent = lines + (lines === 1 ? " line · " : " lines · ") + v.length + " chars";
+  }
+
+  /* ---- save (debounced) ---- */
+  var saveTimer = null;
+  function scheduleSave(){
+    status.textContent = "editing…";
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = setTimeout(save, 500);
+  }
+  function save(){
+    store.set(KEY, JSON.stringify({ title: title.value, body: ta.value }));
+    status.textContent = "saved · just now";
+  }
+
+  function refresh(){
+    syncMirrorWidth();
+    renderGutter();
+    updateMeta();
+  }
+
+  /* ---- events ---- */
+  ta.addEventListener("input", function(){ refresh(); scheduleSave(); });
+  ta.addEventListener("scroll", function(){
+    gInner.style.transform = "translateY(" + (-ta.scrollTop) + "px)";
+  });
+  title.addEventListener("input", scheduleSave);
+
+  // Tab inserts two spaces, staying in the editor (code-editor feel)
+  ta.addEventListener("keydown", function(e){
+    if (e.key === "Tab"){
+      e.preventDefault();
+      var s = ta.selectionStart, en = ta.selectionEnd;
+      ta.value = ta.value.slice(0, s) + "  " + ta.value.slice(en);
+      ta.selectionStart = ta.selectionEnd = s + 2;
+      refresh(); scheduleSave();
+    }
+  });
+
+  document.getElementById("clearBtn").addEventListener("click", function(){
+    if (!ta.value && !title.value) return;
+    if (confirm("Clear this sheet?")){
+      ta.value = ""; title.value = "";
+      refresh(); save();
+      status.textContent = "cleared";
+      ta.focus();
+    }
+  });
+  document.getElementById("copyBtn").addEventListener("click", function(){
+    var text = (title.value ? title.value + "\n\n" : "") + ta.value;
+    var done = function(){ status.textContent = "copied to clipboard"; };
+    if (navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(text).then(done, function(){ fallbackCopy(text); done(); });
+    } else { fallbackCopy(text); done(); }
+  });
+  function fallbackCopy(text){
+    ta.focus(); ta.select();
+    try { document.execCommand("copy"); } catch(e){}
+    ta.setSelectionRange(ta.value.length, ta.value.length);
+  }
+
+  window.addEventListener("resize", refresh);
+  // fonts can change metrics after load — recompute once ready
+  if (document.fonts && document.fonts.ready){ document.fonts.ready.then(refresh); }
+
+  refresh();
+  if (store.get(KEY)) status.textContent = "restored";
+  ta.focus();
+})();
+</script>
+</body>
+</html>

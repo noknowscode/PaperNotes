@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<script type="application/json" id="cowork-artifact-meta">
+{
+  "name": "Paper Notes",
+  "schemaVersion": 1,
+  "description": "Paper — a minimal note-taking app using the fig. 00 code-editor structure: paper ground, Martian Mono, numbered-line gutter, autosave with a red-italic status line. Single self-contained HTML file.",
+  "mcpTools": [],
+  "mcpServerNames": []
+}
+</script>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>notes</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Martian+Mono:wght@100..800&family=Newsreader:ital,opsz,wght@0,6..72,300..600;1,6..72,300..600&display=swap" rel="stylesheet">
+<style>
+/* ---- extracted verbatim from CODE / FIGURE (:root, notation, fig. 00) ---- */
+:root{
+  --paper:   #F1F0EB;
+  --paper-2: #EBEAE2;
+  --ink:     #1C1B16;
+  --graphite:#77756A;
+  --faint:   #D4D2C7;
+  --red:     #A8402F;
+  --mono: "Martian Mono", ui-monospace, monospace;
+  --serif: "Newsreader", Georgia, serif;
+  --pad: clamp(1.25rem, 5vw, 4rem);
+}
+*{ margin:0; padding:0; box-sizing:border-box; }
+body{
+  background:var(--paper);
+  color:var(--ink);
+  font-family:var(--mono);
+  font-weight:380;
+  font-size:15px;
+  line-height:1.7;
+  -webkit-font-smoothing:antialiased;
+}
+.sheet{ max-width:1060px; margin:0 auto; padding:0 var(--pad); }
+/* ---------- syntax notation ---------- */
+code, pre{ font-family:var(--mono); }
+.k   { font-weight:750; }
+.lit { font-weight:340; letter-spacing:.14em; }
+.op  { font-weight:160; }
+.p   { color:var(--graphite); font-weight:240; }
+.c   { font-family:var(--serif); font-style:italic;
+       color:var(--red); letter-spacing:0; font-size:1.06em; font-weight:420; }
+/* ---------- header ---------- */
+header.masthead{ padding:clamp(3rem,8vh,6rem) 0 0; }
+.eyebrow{
+  display:flex; justify-content:space-between; gap:1rem;
+  font-size:.68rem; letter-spacing:.22em; text-transform:uppercase;
+  color:var(--graphite); font-weight:420;
+  border-bottom:1px solid var(--ink);
+  padding-bottom:.8rem;
+}
+.masthead h1{
+  font-family:var(--mono); font-weight:300;
+  font-size:clamp(1.7rem,6.2vw,4.2rem); line-height:1.25;
+  letter-spacing:-.01em;
+  padding:clamp(2rem,6vh,4rem) 0 1.5rem;
+  white-space:nowrap; overflow:hidden;
+}
+.masthead h1 .k{ font-weight:800; }
+/* ---------- plate ---------- */
+.plate{ padding:0 0 clamp(3rem,8vh,5.5rem); }
+.cap{
+  font-size:.72rem; color:var(--graphite); letter-spacing:.06em;
+  max-width:52ch; margin-top:1.4rem; line-height:1.8;
+}
+.cap::before{ content:"— "; }
+/* ---------- fig 00 : elevation (now editable) ---------- */
+.elev{
+  border:1px solid var(--ink);
+  padding:clamp(1.5rem,4vw,3rem) clamp(1rem,3vw,2.5rem);
+  overflow-x:auto;
+  counter-reset: ln;
+}
+.elev:focus{ outline:none; }
+.elev > div{                       /* each line = fig. 00's .ln */
+  display:flex; align-items:baseline;
+  border-bottom:1px solid var(--faint);
+  padding:.42rem 0 .1rem;
+  counter-increment: ln;
+  font-size:.92rem;
+  white-space:pre-wrap;
+}
+.elev > div::before{               /* line number = fig. 00's .d */
+  content: counter(ln);
+  flex:0 0 3ch;
+  font-size:.62rem;
+  color:var(--graphite);
+  font-style:normal;
+  letter-spacing:.1em;
+  user-select:none;
+}
+.elev > div:empty::after{ content:"\200b"; }   /* keep empty lines tall */
+</style>
+</head>
+<body>
+<div class="sheet">
+  <header class="masthead">
+    <div class="eyebrow">
+      <span>Folio · Notes</span>
+      <span id="saved">—</span>
+    </div>
+    <h1><span class="k">const</span> notes <span class="op">=</span> code<span class="p">;</span></h1>
+  </header>
+
+  <section class="plate">
+    <div class="elev" id="paper" contenteditable="true" spellcheck="true" aria-label="Notes"></div>
+    <p class="cap">Indentation as elevation. Type freely; every line is numbered. Saved to this browser.</p>
+  </section>
+</div>
+
+<script>
+(function(){
+  var paper = document.getElementById("paper");
+  var saved = document.getElementById("saved");
+  var KEY = "notes.v1";
+  try { document.execCommand("defaultParagraphSeparator", false, "div"); } catch(e){}
+
+  function lines(){
+    return Array.prototype.map.call(paper.children, function(d){ return d.textContent; });
+  }
+  function render(arr){
+    paper.innerHTML = "";
+    (arr && arr.length ? arr : [""]).forEach(function(t){
+      var d = document.createElement("div");
+      if (t) d.textContent = t; else d.appendChild(document.createElement("br"));
+      paper.appendChild(d);
+    });
+  }
+
+  var raw = null;
+  try { raw = localStorage.getItem(KEY); } catch(e){}
+  render(raw ? JSON.parse(raw) : [""]);
+  if (raw) saved.textContent = "restored";
+
+  var t = null;
+  paper.addEventListener("input", function(){
+    saved.textContent = "editing…";
+    if (t) clearTimeout(t);
+    t = setTimeout(function(){
+      try { localStorage.setItem(KEY, JSON.stringify(lines())); } catch(e){}
+      saved.textContent = "saved";
+    }, 400);
+  });
+
+  paper.focus();
+})();
+</script>
+</body>
+</html>
